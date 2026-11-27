@@ -1,8 +1,8 @@
 """Testes dos modelos de acompanhamento, notificações e SearchLog."""
 
 import pytest
-from webbrowser import get
 from django.contrib.auth import get_user_model
+
 from apps.notifications.models import SearchLog
 
 
@@ -28,8 +28,13 @@ def test_search_log_model() -> None:
 
     user = get_user_model().objects.create_user(username="usuario_teste")
 
-    registro = SearchLog.objects.create(user=user, query_text = 'teste_pesquisa', category_name = 'categoria_teste')
-    log = SearchLog.objects.get(id=registro.id)
+    registro = SearchLog.objects.create(
+        user=user,
+        query_text = 'teste_pesquisa',
+        category_name = 'categoria_teste'
+    )
+
+    log = SearchLog.objects.get(id=registro.pk)
 
     assert log.user == user
     assert log.query_text == 'teste_pesquisa'

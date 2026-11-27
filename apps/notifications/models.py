@@ -3,9 +3,9 @@
 Responsável pelo Módulo 4: Renato Gabriel Lima da Silva.
 """
 
-from django.db import models
-from django.utils.formats import settings
+from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db import models
 
 
 class IncidentSubscription(models.Model):
@@ -78,7 +78,13 @@ class SearchLog(models.Model):
     # category_name (CharField) e created_at (DateTimeField auto_now_add=True).
     # --------------------------------------------------------------------------
 
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True
+    )
+
     category_name = models.CharField(max_length=100, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     query_text = models.CharField(max_length=255)
