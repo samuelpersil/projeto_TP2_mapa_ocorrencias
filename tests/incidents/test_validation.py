@@ -31,7 +31,7 @@ def test_unique_validation_per_user_and_incident() -> None:
         vote_type=IncidentValidation.VoteType.CONFIRM,
     )
     with pytest.raises(IntegrityError):
-        IncidentValidation.objetics.create(
+        IncidentValidation.objects.create(
             incident=incident,
             user=user,
             vote_type=IncidentValidation.VoteType.RESOLVE,
