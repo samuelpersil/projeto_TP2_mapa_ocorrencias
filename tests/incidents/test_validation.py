@@ -1,14 +1,19 @@
 """Testes unitários e de integração para validação comunitária."""
 
 from django.test import Client
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError
+from django.test import Client
+from django.urls import reverse
+import pytest
 
-from apps.incidents.models import Category, Incident, IncidentValidation
+from apps.incidents.models import Category, Incident, IncidentValidation, SystemConfiguration
 
 User = get_user_model()
+VIEWS = "apps.incidents.views.validation_views"
 
 @pytest.mark.django_db
 def test_unique_validation_per_user_and_incident() -> None:
@@ -37,8 +42,14 @@ def test_unique_validation_per_user_and_incident() -> None:
             vote_type=IncidentValidation.VoteType.RESOLVE,
         )
 
+@pytest.fixture
+def incident() -> Incident:
+    inc = Incident.objects.create()
+    inc.status = "ABERTA"
+    return inc
 
-def test_confirm_and_resolve_status_transition(client: Client) -> None:
+@pytest.mark.django_db
+def test_confirm_and_resolve_status_transition(client: Client, incident: Incident) -> None:
     """Valida transição automática de status ao atingir limiares."""
     # --------------------------------------------------------------------------
     # SPRINT 2 - PASSO 2 (Historieta 3): Teste de Transição de Status
@@ -46,4 +57,21 @@ def test_confirm_and_resolve_status_transition(client: Client) -> None:
     # e verificar atualização automática do status do Incident.
     # NOTAS DE IMPLEMENTAÇÃO: Testar endpoints confirmar/ e resolver/.
     # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+    
+    user1 = User.objects.create_user(username="1usuario", password="q1w2e3")
+    user2 = User.objects.create_user(username="2usuario", password="q1w2e3")
+    url = reverse("incidents:confirm_incident", args=[incident.id])
+
+    with patch(f"{VIEWS}.get_object_or_404", return_value=incident), \
+        patch(f"{VIEWS}.get_confirm_threshold", return_value=2):
+        client.force_login(user1)
+        assert client.post(url).status_code == 200
+        assert incident.status == "ABERTA"
+
+        assert client.post(url).status_code == 409
+
+        client.force_login(user2)
+        assert client.post(url).status_code == 200
+
+    assert incident.status == "CONFIRMADA"
+    assert IncidentValidation.objects.filter(incident=incident).count() == 2
