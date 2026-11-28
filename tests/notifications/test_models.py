@@ -19,12 +19,6 @@ def test_incident_and_area_subscriptions() -> None:
 @pytest.mark.django_db
 def test_search_log_model() -> None:
     """Valida criação de registros de busca no SearchLog."""
-    # --------------------------------------------------------------------------
-    # SPRINT 2 - PASSO 7 (Historieta 4 e 5): Teste de Modelo SearchLog
-    # ORIENTAÇÃO TDD: Criar SearchLog com query_text válido e vazio, validando
-    # que apenas o válido é persistido.
-    # NOTAS DE IMPLEMENTAÇÃO: Marcar com @pytest.mark.django_db após implementar.
-    # --------------------------------------------------------------------------
 
     user = get_user_model().objects.create_user(username="usuario_teste")
 
