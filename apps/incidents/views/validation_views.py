@@ -6,6 +6,7 @@ Responsável pelo Módulo 3: Luan Vinicius do Nascimento Alves.
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.http import require_POST
 from django.shortcuts import get_object_or_404
+from django.db import IntegrityError, transaction
 
 from apps.incidents.models import Incident, IncidentValidation
 
@@ -24,11 +25,15 @@ def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonRespons
 
     incident = get_object_or_404(Incident, pk=incident_id)
 
-    IncidentValidation.objects.create(
-        incident=incident,
-        user=request.user,
-        vote_type=IncidentValidation.VoteType.CONFIRM,
-    )
+    try:
+        with transaction.atomic():
+            IncidentValidation.objects.create(
+                incident=incident,
+                user=request.user,
+                vote_type=IncidentValidation.VoteType.CONFIRM,
+            )
+    except IntegrityError:
+        return JsonResponse({"error": "VOTO JA REGISTRADO"}, status=409)
 
     return JsonResponse({"confirmacoes": 1})
 
