@@ -5,12 +5,11 @@ from django.test import Client
 
 def test_map_view_status_200(client: Client) -> None:
     """Valida que a página principal do mapa responde com HTTP 200."""
-    # --------------------------------------------------------------------------
-    # SPRINT 1 - PASSO 1 (Historieta 2): Teste da View do Mapa
-    # ORIENTAÇÃO TDD: Fazer GET / via client e verificar status_code == 200.
-    # NOTAS DE IMPLEMENTAÇÃO: Verificar também o template incidents/map.html.
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+
+    resposta = client.get("/")
+
+    assert resposta.status_code == 200
+    assert "incidents/map.html" in (t.name for t in resposta.templates)
 
 
 def test_incidents_geojson_api(client: Client) -> None:

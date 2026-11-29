@@ -3,19 +3,18 @@
 Responsável pelo Módulo 1: Giovanna Sperandio (Scrum Master).
 """
 
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
 class Category(models.Model):
     """Categoria de ocorrência urbana permitida no sistema."""
 
-    # --------------------------------------------------------------------------
-    # SPRINT 1 - PASSO 1 (Historieta 6): Modelo de Categorias de Ocorrência
-    # ORIENTAÇÃO TDD: Escrever teste em tests/incidents/test_models.py validando
-    # criação de categoria, unicidade do nome e representação __str__.
-    # NOTAS DE IMPLEMENTAÇÃO: Adicionar campos name (CharField unique),
-    # icon (CharField) e color (CharField) com valores padrão.
-    # --------------------------------------------------------------------------
+    nome = models.CharField(max_length=100, unique=True)
+    icone = models.CharField(max_length=100, default="marker")
+    cor = models.CharField(max_length=7, default="#FF0000")
 
     class Meta:
         verbose_name = "Categoria"
@@ -23,19 +22,38 @@ class Category(models.Model):
 
     def __str__(self) -> str:
         """Retorna o nome legível da categoria."""
-        raise NotImplementedError("TODO: Implementar seguindo TDD")
+        return self.nome
 
 
 class SystemConfiguration(models.Model):
     """Configuração global singleton com bounding box GPS e limiares."""
 
-    # --------------------------------------------------------------------------
-    # SPRINT 1 - PASSO 2 (Historieta 6): Modelo Singleton de Parametrização
-    # ORIENTAÇÃO TDD: Testar que apenas uma instância ativa pode existir e que
-    # min_lat < max_lat e min_lng < max_lng são validados.
-    # NOTAS DE IMPLEMENTAÇÃO: Campos min_lat, max_lat, min_lng, max_lng
-    # (FloatField) e limiares de confirmação/resolução (PositiveIntegerField).
-    # --------------------------------------------------------------------------
+    min_lat = models.FloatField(
+        default=-16.489427, validators=[MinValueValidator(-90), MaxValueValidator(90)]
+    )
+
+    max_lat = models.FloatField(
+        default=-15.326843, validators=[MinValueValidator(-90), MaxValueValidator(90)]
+    )
+
+    min_lng = models.FloatField(
+        default=-48.482469, validators=[MinValueValidator(-180), MaxValueValidator(180)]
+    )
+
+    max_lng = models.FloatField(
+        default=-47.079097, validators=[MinValueValidator(-180), MaxValueValidator(180)]
+    )
+
+    limiar_confirmacao = models.PositiveIntegerField(default=2)
+
+    def clean(self) -> None:
+        """Valida que a bounding box GPS é consistente (min < max)."""
+
+        if self.min_lat >= self.max_lat:
+            raise ValidationError("min_lat deve ser menor que max_lat.")
+
+        if self.min_lng >= self.max_lng:
+            raise ValidationError("min_lng deve ser menor que max_lng.")
 
     class Meta:
         verbose_name = "Configuração do Sistema"
@@ -43,19 +61,47 @@ class SystemConfiguration(models.Model):
 
     def __str__(self) -> str:
         """Retorna descrição da configuração ativa."""
-        raise NotImplementedError("TODO: Implementar seguindo TDD")
+
+        return f"""
+        Configuração: {self.min_lat}, {self.max_lat}, {self.min_lng}, {self.max_lng},
+        Limiar: {self.limiar_confirmacao}
+        """
 
 
 class Incident(models.Model):
     """Registro de ocorrência urbana geolocalizada."""
 
-    # --------------------------------------------------------------------------
-    # SPRINT 1 - PASSO 3 (Historieta 1): Modelo Principal de Ocorrência
-    # ORIENTAÇÃO TDD: Testar criação com category FK, latitude, longitude,
-    # photo opcional (ImageField), description, status e reporter FK.
-    # NOTAS DE IMPLEMENTAÇÃO: Usar TextChoices para status (ABERTA, CONFIRMADA,
-    # RESOLVIDA), auto_now_add=True em created_at e validar coordenadas GPS.
-    # --------------------------------------------------------------------------
+    class Status(models.TextChoices):
+        ABERTA = "ABERTA", "Aberta"
+        CONFIRMADA = "CONFIRMADA", "Confirmada"
+        RESOLVIDA = "RESOLVIDA", "Resolvida"
+
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.PROTECT,
+        related_name="incidents",
+    )
+    latitude = models.FloatField(
+        validators=[MinValueValidator(-90), MaxValueValidator(90)]
+    )
+    longitude = models.FloatField(
+        validators=[MinValueValidator(-180), MaxValueValidator(180)]
+    )
+    photo = models.ImageField(upload_to="incidents/", blank=True)
+    description = models.TextField()
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ABERTA,
+    )
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reported_incidents",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = "Ocorrência"
@@ -63,4 +109,4 @@ class Incident(models.Model):
 
     def __str__(self) -> str:
         """Retorna resumo da ocorrência."""
-        raise NotImplementedError("TODO: Implementar seguindo TDD")
+        return f"{self.category}: {self.description[:50]}"

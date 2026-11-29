@@ -4,18 +4,14 @@ Responsável pelo Módulo 2: Leonardo Aoki Sachi.
 """
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.shortcuts import render
 
 
 def map_view(request: HttpRequest) -> HttpResponse:
     """Renderiza a página principal com o mapa interativo Leaflet.js."""
-    # --------------------------------------------------------------------------
-    # SPRINT 1 - PASSO 1 (Historieta 2): View Principal do Mapa Comunitário
-    # ORIENTAÇÃO TDD: Testar em tests/incidents/test_views.py que GET / retorna
-    # status 200 e utiliza o template incidents/map.html.
-    # NOTAS DE IMPLEMENTAÇÃO: Usar django.shortcuts.render com contexto inicial
-    # de categorias para filtros no mapa.
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+
+    # Quando tivermos as categorias, elas serão passadas para o template
+    return render(request, "incidents/map.html", context={"categorias": []})
 
 
 def incidents_geojson_api(request: HttpRequest) -> JsonResponse:
