@@ -9,13 +9,9 @@ from django.db import models
 class Category(models.Model):
     """Categoria de ocorrência urbana permitida no sistema."""
 
-    # --------------------------------------------------------------------------
-    # SPRINT 1 - PASSO 1 (Historieta 6): Modelo de Categorias de Ocorrência
-    # ORIENTAÇÃO TDD: Escrever teste em tests/incidents/test_models.py validando
-    # criação de categoria, unicidade do nome e representação __str__.
-    # NOTAS DE IMPLEMENTAÇÃO: Adicionar campos name (CharField unique),
-    # icon (CharField) e color (CharField) com valores padrão.
-    # --------------------------------------------------------------------------
+    nome = models.CharField(max_length=100, unique=True)
+    icone = models.CharField(max_length=100, default="marker")
+    cor = models.CharField(max_length=7, default="#FF0000")
 
     class Meta:
         verbose_name = "Categoria"
@@ -23,7 +19,7 @@ class Category(models.Model):
 
     def __str__(self) -> str:
         """Retorna o nome legível da categoria."""
-        raise NotImplementedError("TODO: Implementar seguindo TDD")
+        return self.nome
 
 
 class SystemConfiguration(models.Model):
