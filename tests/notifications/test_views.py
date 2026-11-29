@@ -1,5 +1,7 @@
 """Testes de integração (Black-Box) para as views do app notifications."""
 
+import json
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client
@@ -80,3 +82,42 @@ def test_subscribe_area_view_valid_invalid_and_duplicate(client: Client) -> None
         {"label": "Asa Sul", "center_lat": "-15.8", "center_lng": "-47.9", "radius_km": "2.5"},
     )
     assert resp_dup.status_code == 409
+
+
+@pytest.mark.django_db
+def test_subscribe_area_view_json_ajax_and_auth(client: Client) -> None:
+    """Black-Box: POST JSON em seguir área cria inscrição (201), valida raio (400) e exige login (302)."""
+    url = reverse("notifications:subscribe_area")
+
+    resp_anon = client.post(
+        url,
+        data=json.dumps({"label": "Anon", "center_lat": -15.8, "center_lng": -47.9, "radius_km": 1.0}),
+        content_type="application/json",
+    )
+    assert resp_anon.status_code == 302
+
+    user = User.objects.create_user(username="area_json_user", password="123")
+    client.force_login(user)
+
+    resp_invalid_radius = client.post(
+        url,
+        data=json.dumps({"label": "Raio Zero", "center_lat": -15.8, "center_lng": -47.9, "radius_km": 0}),
+        content_type="application/json",
+    )
+    assert resp_invalid_radius.status_code == 400
+
+    resp_ok = client.post(
+        url,
+        data=json.dumps(
+            {"label": "Minha Quadra", "center_lat": -15.79, "center_lng": -47.88, "radius_km": 1.2}
+        ),
+        content_type="application/json",
+    )
+    assert resp_ok.status_code == 201
+    data = resp_ok.json()
+    assert data["label"] == "Minha Quadra"
+    assert data["center_lat"] == pytest.approx(-15.79)
+    assert data["center_lng"] == pytest.approx(-47.88)
+    assert data["radius_km"] == pytest.approx(1.2)
+    assert data["message"] == "Área de interesse salva com sucesso!"
+    assert AreaSubscription.objects.filter(user=user, label="Minha Quadra").exists()

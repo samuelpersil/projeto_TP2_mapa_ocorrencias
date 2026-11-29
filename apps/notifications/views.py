@@ -3,6 +3,8 @@
 Responsável pelo Módulo 4: Renato Gabriel Lima da Silva.
 """
 
+import json
+
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError
 from django.http import HttpRequest, HttpResponse, JsonResponse
@@ -133,7 +135,8 @@ def _validate_area_params(
 def subscribe_area_view(request: HttpRequest) -> JsonResponse:
     """Cria uma inscrição de monitoramento geográfico para o usuário autenticado.
 
-    Espera os campos POST ``center_lat``, ``center_lng``, ``radius_km`` e
+    Aceita requisições POST com payload JSON (``application/json``) ou formulário
+    (``request.POST``) contendo ``center_lat``, ``center_lng``, ``radius_km`` e
     ``label``. Valida limites geográficos e raio positivo antes de persistir.
 
     Args:
@@ -143,19 +146,30 @@ def subscribe_area_view(request: HttpRequest) -> JsonResponse:
             Precondition: ``request.user.is_authenticated``.
 
     Returns:
-        JsonResponse: ``{"id": <int>, "label": <str>}`` em sucesso (HTTP 201),
-            ou ``{"error": <str>}`` em falha de validação (HTTP 400) ou rótulo
+        JsonResponse: JSON com ``id``, ``label``, ``center_lat``, ``center_lng``,
+            ``radius_km`` e ``message`` em sucesso (HTTP 201), ou
+            ``{"error": <str>}`` em falha de validação (HTTP 400) ou rótulo
             duplicado (HTTP 409).
             Postcondition: Um novo registro ``AreaSubscription`` é persistido em
             caso de sucesso.
     """
     assert request.user.is_authenticated, "Usuário deve estar autenticado."
 
+    payload: dict[str, object]
+    if request.content_type == "application/json":
+        try:
+            parsed = json.loads(request.body.decode("utf-8") or "{}")
+            payload = parsed if isinstance(parsed, dict) else {}
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({"error": "JSON inválido."}, status=400)
+    else:
+        payload = request.POST
+
     try:
-        center_lat = float(request.POST.get("center_lat", ""))
-        center_lng = float(request.POST.get("center_lng", ""))
-        radius_km = float(request.POST.get("radius_km", ""))
-        label = request.POST.get("label", "").strip()
+        center_lat = float(payload.get("center_lat", ""))
+        center_lng = float(payload.get("center_lng", ""))
+        radius_km = float(payload.get("radius_km", ""))
+        label = str(payload.get("label", "")).strip()
     except (ValueError, TypeError):
         return JsonResponse({"error": "Parâmetros numéricos inválidos."}, status=400)
 
@@ -175,4 +189,14 @@ def subscribe_area_view(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"error": "Já existe uma inscrição com esse rótulo."}, status=409)
 
     assert sub.pk is not None, "AreaSubscription deve ter PK após criação."
-    return JsonResponse({"id": sub.pk, "label": sub.label}, status=201)
+    return JsonResponse(
+        {
+            "id": sub.pk,
+            "label": sub.label,
+            "center_lat": sub.center_lat,
+            "center_lng": sub.center_lng,
+            "radius_km": sub.radius_km,
+            "message": "Área de interesse salva com sucesso!",
+        },
+        status=201,
+    )

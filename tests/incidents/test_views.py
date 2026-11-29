@@ -297,8 +297,20 @@ def test_map_js_contains_cluster_and_popup_features() -> None:
         "Acompanhar ocorrência",
         "AINDA_ESTA_LA",
         "JA_FOI_RESOLVIDO",
+        "initAreaSelectionMode",
     ):
         assert token in js_content
+
+
+@pytest.mark.django_db
+def test_map_page_renders_area_selection_target_button(client: Client) -> None:
+    """Black-Box: GET / renderiza botão flutuante de área de interesse e atributos data-*."""
+    html = client.get("/").content.decode("utf-8")
+    assert 'id="btn-create-area"' in html
+    assert 'title="Criar área de interesse"' in html
+    assert 'data-authenticated="false"' in html
+    assert "data-login-url=" in html
+    assert "data-subscribe-area-url=" in html
 
 
 

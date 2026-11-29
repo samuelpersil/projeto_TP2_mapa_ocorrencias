@@ -293,6 +293,156 @@ function initCommunityMap() {
 
     loadIncidents(false);
     map.on("moveend", () => loadIncidents(true));
+    initAreaSelectionMode(map, mapElement);
+}
+
+function initAreaSelectionMode(map, mapElement) {
+    const createBtn = document.getElementById("btn-create-area");
+    const overlay = document.getElementById("area-selection-overlay");
+    const circleEl = document.getElementById("area-selection-circle");
+    const actionBar = document.getElementById("area-selection-bar");
+    const radiusBadge = document.getElementById("area-radius-badge");
+    const labelInput = document.getElementById("area-label-input");
+    const saveBtn = document.getElementById("btn-save-area");
+    const cancelBtn = document.getElementById("btn-cancel-area");
+    const errorEl = document.getElementById("area-selection-error");
+    const toastEl = document.getElementById("area-toast");
+
+    if (!createBtn || !overlay || !circleEl || !actionBar) {
+        return;
+    }
+
+    const isAuthenticated = mapElement.dataset.authenticated === "true";
+    const loginUrl = mapElement.dataset.loginUrl || "/accounts/login/";
+    const subscribeAreaUrl = mapElement.dataset.subscribeAreaUrl || "/notifications/seguir/area/";
+    let isSelectionActive = false;
+
+    function calculateRadiusKm() {
+        const centerLatLng = map.getCenter();
+        const centerPoint = map.latLngToContainerPoint(centerLatLng);
+        const radiusPx = (circleEl.offsetWidth || 220) / 2;
+        const edgeLatLng = map.containerPointToLatLng(
+            L.point(centerPoint.x + radiusPx, centerPoint.y),
+        );
+        return Math.max(0.1, map.distance(centerLatLng, edgeLatLng) / 1000);
+    }
+
+    function updateRadiusBadge() {
+        if (!radiusBadge) {
+            return;
+        }
+        const radiusKm = calculateRadiusKm();
+        radiusBadge.textContent = `Raio: ${radiusKm.toFixed(1)} km`;
+    }
+
+    function showError(message) {
+        if (!errorEl) {
+            return;
+        }
+        errorEl.textContent = message;
+        errorEl.classList.remove("d-none");
+    }
+
+    function clearError() {
+        if (!errorEl) {
+            return;
+        }
+        errorEl.textContent = "";
+        errorEl.classList.add("d-none");
+    }
+
+    function showToast(message) {
+        if (!toastEl) {
+            return;
+        }
+        toastEl.textContent = message;
+        toastEl.classList.remove("d-none");
+        window.setTimeout(() => {
+            toastEl.classList.add("d-none");
+        }, 4000);
+    }
+
+    function enterSelectionMode() {
+        if (!isAuthenticated) {
+            window.location.href = `${loginUrl}?next=/`;
+            return;
+        }
+        isSelectionActive = true;
+        createBtn.classList.add("d-none");
+        overlay.classList.remove("d-none");
+        actionBar.classList.remove("d-none");
+        clearError();
+        updateRadiusBadge();
+    }
+
+    function exitSelectionMode() {
+        isSelectionActive = false;
+        overlay.classList.add("d-none");
+        actionBar.classList.add("d-none");
+        createBtn.classList.remove("d-none");
+        if (labelInput) {
+            labelInput.value = "";
+        }
+        clearError();
+    }
+
+    createBtn.addEventListener("click", enterSelectionMode);
+    if (cancelBtn) {
+        cancelBtn.addEventListener("click", exitSelectionMode);
+    }
+
+    map.on("move zoom moveend zoomend", () => {
+        if (isSelectionActive) {
+            updateRadiusBadge();
+        }
+    });
+
+    if (saveBtn) {
+        saveBtn.addEventListener("click", async () => {
+            clearError();
+            const center = map.getCenter();
+            const radiusKm = Number(calculateRadiusKm().toFixed(2));
+            const label = (labelInput ? labelInput.value.trim() : "") || "Área monitorada";
+
+            saveBtn.disabled = true;
+            try {
+                const response = await fetch(subscribeAreaUrl, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCookie("csrftoken"),
+                        "Accept": "application/json",
+                        "X-Requested-With": "XMLHttpRequest",
+                    },
+                    body: JSON.stringify({
+                        center_lat: Number(center.lat.toFixed(6)),
+                        center_lng: Number(center.lng.toFixed(6)),
+                        radius_km: radiusKm,
+                        label,
+                    }),
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    showError(data.error || "Não foi possível salvar a área de interesse.");
+                    return;
+                }
+                exitSelectionMode();
+                L.circle([data.center_lat, data.center_lng], {
+                    radius: data.radius_km * 1000,
+                    color: "#dc3545",
+                    weight: 1.5,
+                    fillColor: "#dc3545",
+                    fillOpacity: 0.08,
+                }).addTo(map);
+                showToast(data.message || "Área de interesse salva com sucesso!");
+            } catch (error) {
+                console.error("Erro ao salvar área de interesse:", error);
+                showError("Erro de comunicação com o servidor.");
+            } finally {
+                saveBtn.disabled = false;
+            }
+        });
+    }
 }
 
 if (document.readyState === "loading") {
