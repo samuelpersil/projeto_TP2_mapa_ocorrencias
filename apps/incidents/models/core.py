@@ -3,7 +3,7 @@
 Responsável pelo Módulo 1: Giovanna Sperandio (Scrum Master).
 """
 
-
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -71,13 +71,37 @@ class SystemConfiguration(models.Model):
 class Incident(models.Model):
     """Registro de ocorrência urbana geolocalizada."""
 
-    # --------------------------------------------------------------------------
-    # SPRINT 1 - PASSO 3 (Historieta 1): Modelo Principal de Ocorrência
-    # ORIENTAÇÃO TDD: Testar criação com category FK, latitude, longitude,
-    # photo opcional (ImageField), description, status e reporter FK.
-    # NOTAS DE IMPLEMENTAÇÃO: Usar TextChoices para status (ABERTA, CONFIRMADA,
-    # RESOLVIDA), auto_now_add=True em created_at e validar coordenadas GPS.
-    # --------------------------------------------------------------------------
+    class Status(models.TextChoices):
+        ABERTA = "ABERTA", "Aberta"
+        CONFIRMADA = "CONFIRMADA", "Confirmada"
+        RESOLVIDA = "RESOLVIDA", "Resolvida"
+
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.PROTECT,
+        related_name="incidents",
+    )
+    latitude = models.FloatField(
+        validators=[MinValueValidator(-90), MaxValueValidator(90)]
+    )
+    longitude = models.FloatField(
+        validators=[MinValueValidator(-180), MaxValueValidator(180)]
+    )
+    photo = models.ImageField(upload_to="incidents/", blank=True)
+    description = models.TextField()
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ABERTA,
+    )
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reported_incidents",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = "Ocorrência"
@@ -85,4 +109,4 @@ class Incident(models.Model):
 
     def __str__(self) -> str:
         """Retorna resumo da ocorrência."""
-        raise NotImplementedError("TODO: Implementar seguindo TDD")
+        return f"{self.category}: {self.description[:50]}"
