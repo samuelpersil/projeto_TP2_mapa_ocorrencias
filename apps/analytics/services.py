@@ -5,19 +5,90 @@ Responsável pelo Módulo 5: Samuel Pereira da Silveira (Product Owner).
 
 from typing import Any
 
+import pandas as pd
+
+# Nome do campo no QuerySet (ORM) para cada coluna lógica do DataFrame.
+# A categoria é uma ForeignKey, então o ORM devolve "category__name".
+_CAMPOS_ORM = {"category": "category__name"}
+
+# Quantidade de casas decimais usada para agrupar coordenadas em "regiões".
+# Duas casas equivalem a células de grade de aproximadamente 1 km.
+_CASAS_REGIAO = 2
+
+# Intensidade de cada ocorrência no mapa de calor, de acordo com o status.
+# Ocorrências confirmadas pesam mais; as resolvidas quase não esquentam o mapa.
+_INTENSIDADE_POR_STATUS = {"CONFIRMADA": 1.0, "ABERTA": 0.5, "RESOLVIDA": 0.2}
+_INTENSIDADE_PADRAO = 0.5
+
+
+def _to_dataframe(data: Any, fields: list[str]) -> pd.DataFrame:
+    """Converte um QuerySet ou uma lista de dicionários em DataFrame.
+
+    Args:
+        data: QuerySet do Django (qualquer objeto com ``.values()``) ou lista
+            de dicionários com as chaves indicadas em ``fields``.
+        fields: Nomes lógicos das colunas desejadas no DataFrame.
+
+    Returns:
+        DataFrame com exatamente as colunas pedidas (vazio se não houver dados).
+    """
+    if hasattr(data, "values"):
+        campos_orm = [_CAMPOS_ORM.get(campo, campo) for campo in fields]
+        linhas = list(data.values(*campos_orm))
+        quadro = pd.DataFrame(linhas, columns=campos_orm)
+        return quadro.rename(columns={v: k for k, v in _CAMPOS_ORM.items()})
+    return pd.DataFrame(list(data), columns=fields)
+
+
+def _region_label(latitude: float, longitude: float) -> str:
+    """Gera o rótulo da célula de grade, por exemplo ``"-15.76,-47.87"``."""
+    return f"{latitude:.{_CASAS_REGIAO}f},{longitude:.{_CASAS_REGIAO}f}"
+
 
 def compute_incidents_by_category_and_region(
     queryset: Any,
 ) -> dict[str, Any]:
-    """Agrega ocorrências por categoria e região utilizando Pandas DataFrame."""
-    # --------------------------------------------------------------------------
-    # SPRINT 3 - PASSO 1 (Historieta 5): Agregação por Categoria e Região
-    # ORIENTAÇÃO TDD: Testar em tests/analytics/test_services.py com queryset ou
-    # lista simulada garantindo retorno vazio seguro quando não houver dados.
-    # NOTAS DE IMPLEMENTAÇÃO: Converter queryset.values(...) para pd.DataFrame,
-    # agrupar com groupby() e retornar dicionário serializável em JSON.
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+    """Agrega ocorrências por categoria e região utilizando Pandas DataFrame.
+
+    A "região" é uma célula de grade obtida arredondando latitude e longitude
+    para duas casas decimais.
+
+    Args:
+        queryset: QuerySet de ``Incident`` ou lista de dicionários com as chaves
+            ``category``, ``latitude`` e ``longitude``.
+
+    Returns:
+        Dicionário serializável em JSON com as chaves ``total``,
+        ``by_category``, ``by_region`` e ``by_category_and_region``. Quando não
+        há dados, devolve contagens zeradas e coleções vazias.
+    """
+    quadro = _to_dataframe(queryset, ["category", "latitude", "longitude"])
+    if quadro.empty:
+        return {
+            "total": 0,
+            "by_category": {},
+            "by_region": {},
+            "by_category_and_region": [],
+        }
+
+    quadro["region"] = [
+        _region_label(lat, lng)
+        for lat, lng in zip(quadro["latitude"], quadro["longitude"], strict=True)
+    ]
+    por_categoria = quadro.groupby("category").size()
+    por_regiao = quadro.groupby("region").size()
+    cruzado = quadro.groupby(["category", "region"]).size()
+
+    # int()/str() evitam tipos do numpy, que o json.dumps não consegue serializar.
+    return {
+        "total": int(len(quadro)),
+        "by_category": {str(chave): int(qtd) for chave, qtd in por_categoria.items()},
+        "by_region": {str(chave): int(qtd) for chave, qtd in por_regiao.items()},
+        "by_category_and_region": [
+            {"category": str(cat), "region": str(reg), "total": int(qtd)}
+            for (cat, reg), qtd in cruzado.items()
+        ],
+    }
 
 
 def compute_temporal_evolution(
@@ -62,12 +133,19 @@ def compute_top_search_queries(
 
 
 def generate_heatmap_coordinates(queryset: Any) -> list[list[float]]:
-    """Gera lista [lat, lng, intensity] para renderização no Leaflet.heat."""
-    # --------------------------------------------------------------------------
-    # SPRINT 3 - PASSO 5 (Historieta 5): Coordenadas para Mapa de Calor
-    # ORIENTAÇÃO TDD: Testar formato [[lat, lng, intensity], ...] com valores
-    # float válidos e lista vazia quando não houver ocorrências.
-    # NOTAS DE IMPLEMENTAÇÃO: Extrair latitude, longitude e peso/intensidade
-    # via Pandas DataFrame e converter para lista Python.
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+    """Gera lista [lat, lng, intensity] para renderização no Leaflet.heat.
+
+    A intensidade depende do status. Status ausente ou desconhecido usa 0.5.
+    """
+    quadro = _to_dataframe(queryset, ["latitude", "longitude", "status"])
+
+    return [
+        [
+            float(lat),
+            float(lng),
+            _INTENSIDADE_POR_STATUS.get(status, _INTENSIDADE_PADRAO),
+        ]
+        for lat, lng, status in zip(
+            quadro["latitude"], quadro["longitude"], quadro["status"], strict=True
+        )
+    ]
