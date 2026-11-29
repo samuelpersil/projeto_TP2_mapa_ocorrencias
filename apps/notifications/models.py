@@ -58,10 +58,10 @@ class AreaSubscription(models.Model):
         if self.radius_km is not None and self.radius_km <= 0:
             errors["radius_km"] = "O raio deve ser maior que zero."
 
-        if self.center_lat is not None and not (-90.0 <= self.center_lat <= 90.0):
+        if self.center_lat is not None and not -90.0 <= self.center_lat <= 90.0:
             errors["center_lat"] = "A latitude deve estar entre -90 e 90."
 
-        if self.center_lng is not None and not (-180.0 <= self.center_lng <= 180.0):
+        if self.center_lng is not None and not -180.0 <= self.center_lng <= 180.0:
             errors["center_lng"] = "A longitude deve estar entre -180 e 180."
 
         if errors:
@@ -75,21 +75,23 @@ class AreaSubscription(models.Model):
 class Notification(models.Model):
     """Notificação entregue na caixa de entrada do usuário."""
 
-    # --------------------------------------------------------------------------
-    # SPRINT 2 - PASSO 3 (Historieta 4): Caixa de Entrada de Notificações
-    # ORIENTAÇÃO TDD: Testar criação de notificação não lida (is_read=False)
-    # associada a um usuário e ordenação por created_at decrescente.
-    # NOTAS DE IMPLEMENTAÇÃO: Campos user (FK), incident (FK opcional), message
-    # (TextField), is_read (BooleanField) e created_at (DateTimeField).
-    # --------------------------------------------------------------------------
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    message = models.TextField()
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = "Notificação"
         verbose_name_plural = "Notificações"
+        ordering = ["-created_at"]
 
     def __str__(self) -> str:
         """Retorna resumo da notificação."""
-        raise NotImplementedError("TODO: Implementar seguindo TDD")
+        return f"Notificação para {self.user}: {self.message[:40]}"
 
 
 class SearchLog(models.Model):
