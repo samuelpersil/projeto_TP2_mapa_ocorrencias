@@ -6,6 +6,7 @@ Responsável pelo Módulo 5: Samuel Pereira da Silveira (Product Owner).
 from typing import Any
 
 import pandas as pd
+from django.conf import settings
 
 # Nome do campo no QuerySet (ORM) para cada coluna lógica do DataFrame.
 # A categoria é uma ForeignKey, então o ORM devolve "category__name".
@@ -43,6 +44,11 @@ def _to_dataframe(data: Any, fields: list[str]) -> pd.DataFrame:
 def _region_label(latitude: float, longitude: float) -> str:
     """Gera o rótulo da célula de grade, por exemplo ``"-15.76,-47.87"``."""
     return f"{latitude:.{_CASAS_REGIAO}f},{longitude:.{_CASAS_REGIAO}f}"
+
+
+def _to_local_time(momentos: pd.Series) -> pd.Series:
+    """Converte datas e horas para o fuso do projeto (settings.TIME_ZONE)."""
+    return pd.to_datetime(momentos, utc=True).dt.tz_convert(settings.TIME_ZONE)
 
 
 def compute_incidents_by_category_and_region(
@@ -95,47 +101,101 @@ def compute_temporal_evolution(
     queryset: Any,
     freq: str = "D",
 ) -> list[dict[str, Any]]:
-    """Calcula a evolução temporal (diária ou semanal) das ocorrências."""
-    # --------------------------------------------------------------------------
-    # SPRINT 3 - PASSO 2 (Historieta 5): Série Temporal de Ocorrências
-    # ORIENTAÇÃO TDD: Testar agrupamento diário ('D') e semanal ('W') com
-    # datas ordenadas cronologicamente.
-    # NOTAS DE IMPLEMENTAÇÃO: Usar pd.to_datetime e resample(freq).size() no
-    # DataFrame de ocorrências.
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+    """Calcula a evolução temporal (diária ou semanal) das ocorrências.
+
+    As datas são convertidas para o fuso do projeto antes de agrupar, e períodos
+    sem ocorrência entram na série com total 0.
+
+    Args:
+        queryset: QuerySet de ``Incident`` ou lista de dicionários com a chave
+            ``created_at``.
+        freq: Frequência do Pandas, ``"D"`` (diária) ou ``"W"`` (semanal). Na
+            semanal, a data é o domingo em que a semana termina.
+
+    Returns:
+        Lista ordenada de ``{"date": "AAAA-MM-DD", "total": n}``.
+    """
+    quadro = _to_dataframe(queryset, ["created_at"])
+    if quadro.empty:
+        return []
+
+    quadro["created_at"] = _to_local_time(quadro["created_at"])
+    serie = quadro.set_index("created_at").resample(freq).size()
+
+    return [
+        {"date": momento.strftime("%Y-%m-%d"), "total": int(total)}
+        for momento, total in serie.items()
+    ]
 
 
 def compute_active_users_per_day(queryset: Any) -> list[dict[str, Any]]:
-    """Calcula a quantidade de usuários ativos únicos por dia."""
-    # --------------------------------------------------------------------------
-    # SPRINT 3 - PASSO 3 (Historieta 5): Usuários Ativos por Dia
-    # ORIENTAÇÃO TDD: Testar que múltiplos registros do mesmo usuário no mesmo
-    # dia são contabilizados apenas uma vez (nunique).
-    # NOTAS DE IMPLEMENTAÇÃO: Agrupar DataFrame por data e aplicar nunique()
-    # na coluna reporter_id.
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+    """Calcula a quantidade de usuários ativos únicos por dia.
+
+    Registros anônimos (sem ``reporter_id``) são ignorados, e dias sem nenhum
+    usuário ativo não aparecem na lista.
+
+    Args:
+        queryset: QuerySet de ``Incident`` ou lista de dicionários com as chaves
+            ``created_at`` e ``reporter_id``.
+
+    Returns:
+        Lista ordenada de ``{"date": "AAAA-MM-DD", "active_users": n}``.
+    """
+    quadro = _to_dataframe(queryset, ["created_at", "reporter_id"])
+    quadro = quadro.dropna(subset=["reporter_id"])
+    if quadro.empty:
+        return []
+
+    quadro["dia"] = _to_local_time(quadro["created_at"]).dt.strftime("%Y-%m-%d")
+    por_dia = quadro.groupby("dia")["reporter_id"].nunique()
+
+    # Datas no formato AAAA-MM-DD ordenam em ordem cronológica como texto.
+    return [{"date": dia, "active_users": int(qtd)} for dia, qtd in por_dia.items()]
 
 
 def compute_top_search_queries(
     search_queryset: Any,
     limit: int = 10,
 ) -> list[dict[str, Any]]:
-    """Retorna os termos mais buscados pelos usuários a partir de SearchLog."""
-    # --------------------------------------------------------------------------
-    # SPRINT 3 - PASSO 4 (Historieta 5): Termos Mais Buscados (SearchLog)
-    # ORIENTAÇÃO TDD: Testar ordenação decrescente por frequência e respeito ao
-    # parâmetro limit.
-    # NOTAS DE IMPLEMENTAÇÃO: Usar value_counts().head(limit) em Pandas.
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+    """Retorna os termos mais buscados pelos usuários a partir de SearchLog.
+
+    Ordena do mais para o menos buscado, desempatando por ordem alfabética.
+    Termos vazios ou nulos são ignorados.
+
+    Args:
+        search_queryset: QuerySet de ``SearchLog`` ou lista de dicionários com a
+            chave ``query_text``.
+        limit: Quantidade máxima de termos no ranking.
+
+    Returns:
+        Lista de ``{"query": termo, "total": n}``, do mais para o menos buscado.
+    """
+    quadro = _to_dataframe(search_queryset, ["query_text"])
+    termos = quadro["query_text"].dropna().astype(str).str.strip()
+    termos = termos[termos != ""]
+    if termos.empty:
+        return []
+
+    # sort_index() deixa os termos em ordem alfabética; o sort_values estável
+    # por frequência preserva essa ordem entre os empates.
+    ranking = termos.value_counts().sort_index()
+    ranking = ranking.sort_values(ascending=False, kind="stable").head(limit)
+
+    return [{"query": str(termo), "total": int(qtd)} for termo, qtd in ranking.items()]
 
 
 def generate_heatmap_coordinates(queryset: Any) -> list[list[float]]:
     """Gera lista [lat, lng, intensity] para renderização no Leaflet.heat.
 
-    A intensidade depende do status. Status ausente ou desconhecido usa 0.5.
+    A intensidade depende do status (confirmada pesa mais que resolvida).
+    Status ausente ou desconhecido usa 0.5.
+
+    Args:
+        queryset: QuerySet de ``Incident`` ou lista de dicionários com as chaves
+            ``latitude``, ``longitude`` e ``status``.
+
+    Returns:
+        Lista de ``[latitude, longitude, intensidade]``, vazia sem ocorrências.
     """
     quadro = _to_dataframe(queryset, ["latitude", "longitude", "status"])
 

@@ -1,10 +1,14 @@
 """Testes dos pipelines analíticos com Pandas e mapa de calor."""
 
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 from apps.analytics.services import (
+    compute_active_users_per_day,
     compute_incidents_by_category_and_region,
+    compute_temporal_evolution,
+    compute_top_search_queries,
     generate_heatmap_coordinates,
 )
 
@@ -26,12 +30,35 @@ def _incidente(category: str, lat: float, lng: float) -> dict[str, Any]:
     return {"category": category, "latitude": lat, "longitude": lng}
 
 
+def _registro_de(
+    reporter_id: int | None, dia: str, hora_utc: int = 15
+) -> dict[str, Any]:
+    """Monta uma ocorrência simulada com autor (None = registro anônimo)."""
+    registro = _registro_em(dia, hora_utc)
+    registro["reporter_id"] = reporter_id
+    return registro
+
+
+def _buscas(*termos: str | None) -> list[dict[str, Any]]:
+    """Monta registros simulados de SearchLog, um para cada termo buscado."""
+    return [{"query_text": termo} for termo in termos]
+
+
 def _ponto(lat: float, lng: float, status: str | None = None) -> dict[str, Any]:
     """Monta uma ocorrência simulada com os campos usados no mapa de calor."""
     ocorrencia: dict[str, Any] = {"latitude": lat, "longitude": lng}
     if status is not None:
         ocorrencia["status"] = status
     return ocorrencia
+
+
+def _registro_em(dia: str, hora_utc: int = 15) -> dict[str, Any]:
+    """Monta uma ocorrência simulada criada em AAAA-MM-DD, no horário UTC dado.
+
+    O padrão (15h UTC) equivale a meio-dia em Brasília, longe da virada do dia.
+    """
+    momento = datetime.fromisoformat(f"{dia}T{hora_utc:02d}:00:00")
+    return {"created_at": momento.replace(tzinfo=UTC)}
 
 
 # Duas ocorrências na mesma célula da grade (-15.76, -47.87) e uma em outra.
@@ -165,3 +192,217 @@ def test_generate_heatmap_coordinates_serializavel_e_queryset() -> None:
 
     assert json.loads(json.dumps(pontos)) == pontos
     assert pontos == [[-15.7636, -47.8703, 0.5]]
+
+
+def test_compute_temporal_evolution_empty() -> None:
+    """Sem ocorrências, a série temporal deve ser uma lista vazia."""
+    assert compute_temporal_evolution([]) == []
+
+
+def test_compute_temporal_evolution_diaria() -> None:
+    """Agrupa as ocorrências por dia (freq='D', que é o padrão)."""
+    dados = [
+        _registro_em("2026-11-25"),
+        _registro_em("2026-11-25"),
+        _registro_em("2026-11-26"),
+    ]
+
+    serie = compute_temporal_evolution(dados)
+
+    assert serie == [
+        {"date": "2026-11-25", "total": 2},
+        {"date": "2026-11-26", "total": 1},
+    ]
+
+
+def test_compute_temporal_evolution_preenche_dias_sem_ocorrencia() -> None:
+    """Dias sem ocorrência entram na série com total 0 (gráfico sem buracos)."""
+    dados = [_registro_em("2026-11-25"), _registro_em("2026-11-27")]
+
+    serie = compute_temporal_evolution(dados)
+
+    assert serie == [
+        {"date": "2026-11-25", "total": 1},
+        {"date": "2026-11-26", "total": 0},
+        {"date": "2026-11-27", "total": 1},
+    ]
+
+
+def test_compute_temporal_evolution_ordem_cronologica() -> None:
+    """A série sai em ordem cronológica mesmo com a entrada embaralhada."""
+    dados = [_registro_em("2026-11-27"), _registro_em("2026-11-25")]
+
+    datas = [item["date"] for item in compute_temporal_evolution(dados)]
+
+    assert datas == sorted(datas)
+
+
+def test_compute_temporal_evolution_semanal() -> None:
+    """Agrupa por semana (freq='W'); a data é o domingo em que a semana termina."""
+    dados = [
+        _registro_em("2026-11-23"),  # segunda
+        _registro_em("2026-11-25"),  # quarta, mesma semana
+        _registro_em("2026-12-01"),  # terça da semana seguinte
+    ]
+
+    serie = compute_temporal_evolution(dados, freq="W")
+
+    assert serie == [
+        {"date": "2026-11-29", "total": 2},
+        {"date": "2026-12-06", "total": 1},
+    ]
+
+
+def test_compute_temporal_evolution_usa_fuso_de_brasilia() -> None:
+    """01h UTC de 26/11 ainda é 22h de 25/11 em Brasília, então conta em 25/11."""
+    serie = compute_temporal_evolution([_registro_em("2026-11-26", hora_utc=1)])
+
+    assert serie == [{"date": "2026-11-25", "total": 1}]
+
+
+def test_compute_temporal_evolution_serializavel_e_queryset() -> None:
+    """O retorno vira JSON e a entrada pode ser um QuerySet (objeto com .values())."""
+    queryset = FakeQuerySet([_registro_em("2026-11-25")])
+
+    serie = compute_temporal_evolution(queryset)
+
+    assert json.loads(json.dumps(serie)) == serie
+    assert serie == [{"date": "2026-11-25", "total": 1}]
+
+
+def test_compute_active_users_per_day_empty() -> None:
+    """Sem ocorrências, a lista de usuários ativos deve ser vazia."""
+    assert compute_active_users_per_day([]) == []
+
+
+def test_compute_active_users_per_day() -> None:
+    """Conta usuários distintos em cada dia."""
+    dados = [
+        _registro_de(1, "2026-11-25"),
+        _registro_de(2, "2026-11-25"),
+        _registro_de(1, "2026-11-26"),
+    ]
+
+    resultado = compute_active_users_per_day(dados)
+
+    assert resultado == [
+        {"date": "2026-11-25", "active_users": 2},
+        {"date": "2026-11-26", "active_users": 1},
+    ]
+
+
+def test_compute_active_users_per_day_mesmo_usuario_conta_uma_vez() -> None:
+    """Vários registros do mesmo usuário no mesmo dia contam como 1 (nunique)."""
+    dados = [
+        _registro_de(1, "2026-11-25"),
+        _registro_de(1, "2026-11-25"),
+        _registro_de(1, "2026-11-25"),
+    ]
+
+    assert compute_active_users_per_day(dados) == [
+        {"date": "2026-11-25", "active_users": 1}
+    ]
+
+
+def test_compute_active_users_per_day_ignora_anonimos() -> None:
+    """Registros sem autor não contam e dias só com anônimos não aparecem."""
+    dados = [
+        _registro_de(1, "2026-11-25"),
+        _registro_de(None, "2026-11-25"),
+        _registro_de(None, "2026-11-26"),
+    ]
+
+    assert compute_active_users_per_day(dados) == [
+        {"date": "2026-11-25", "active_users": 1}
+    ]
+
+
+def test_compute_active_users_per_day_ordem_cronologica() -> None:
+    """A lista sai em ordem cronológica mesmo com a entrada embaralhada."""
+    dados = [_registro_de(1, "2026-11-27"), _registro_de(2, "2026-11-25")]
+
+    datas = [item["date"] for item in compute_active_users_per_day(dados)]
+
+    assert datas == sorted(datas)
+
+
+def test_compute_active_users_per_day_usa_fuso_de_brasilia() -> None:
+    """01h UTC de 26/11 ainda é 25/11 em Brasília, então os dois caem no mesmo dia."""
+    dados = [
+        _registro_de(1, "2026-11-26", hora_utc=1),
+        _registro_de(2, "2026-11-25"),
+    ]
+
+    assert compute_active_users_per_day(dados) == [
+        {"date": "2026-11-25", "active_users": 2}
+    ]
+
+
+def test_compute_active_users_per_day_serializavel_e_queryset() -> None:
+    """O retorno vira JSON e a entrada pode ser um QuerySet (objeto com .values())."""
+    queryset = FakeQuerySet([_registro_de(1, "2026-11-25")])
+
+    resultado = compute_active_users_per_day(queryset)
+
+    assert json.loads(json.dumps(resultado)) == resultado
+    assert resultado == [{"date": "2026-11-25", "active_users": 1}]
+
+
+def test_compute_top_search_queries_empty() -> None:
+    """Sem buscas registradas, o ranking deve ser uma lista vazia."""
+    assert compute_top_search_queries([]) == []
+
+
+def test_compute_top_search_queries_ordem_decrescente() -> None:
+    """Os termos saem do mais buscado para o menos buscado."""
+    dados = _buscas("lixo", "buraco", "iluminação", "buraco", "iluminação", "buraco")
+
+    ranking = compute_top_search_queries(dados)
+
+    assert ranking == [
+        {"query": "buraco", "total": 3},
+        {"query": "iluminação", "total": 2},
+        {"query": "lixo", "total": 1},
+    ]
+
+
+def test_compute_top_search_queries_respeita_limit() -> None:
+    """O parâmetro limit corta o ranking nos N termos mais buscados."""
+    dados = _buscas("lixo", "buraco", "iluminação", "buraco", "iluminação", "buraco")
+
+    ranking = compute_top_search_queries(dados, limit=2)
+
+    assert [item["query"] for item in ranking] == ["buraco", "iluminação"]
+
+
+def test_compute_top_search_queries_limit_padrao_e_10() -> None:
+    """Sem informar o limit, devolve no máximo 10 termos."""
+    dados = _buscas(*[f"termo{numero:02d}" for numero in range(12)])
+
+    assert len(compute_top_search_queries(dados)) == 10
+
+
+def test_compute_top_search_queries_desempate_alfabetico() -> None:
+    """Em caso de empate na frequência, desempata por ordem alfabética."""
+    dados = _buscas("zebra", "abelha", "zebra", "abelha", "mesa")
+
+    ranking = compute_top_search_queries(dados)
+
+    assert [item["query"] for item in ranking] == ["abelha", "zebra", "mesa"]
+
+
+def test_compute_top_search_queries_ignora_termos_vazios() -> None:
+    """Termos vazios, só com espaços ou None não entram no ranking."""
+    dados = _buscas("buraco", "", "   ", None, "buraco")
+
+    assert compute_top_search_queries(dados) == [{"query": "buraco", "total": 2}]
+
+
+def test_compute_top_search_queries_serializavel_e_queryset() -> None:
+    """O retorno vira JSON e a entrada pode ser um QuerySet (objeto com .values())."""
+    queryset = FakeQuerySet(_buscas("buraco", "buraco"))
+
+    ranking = compute_top_search_queries(queryset)
+
+    assert json.loads(json.dumps(ranking)) == ranking
+    assert ranking == [{"query": "buraco", "total": 2}]
