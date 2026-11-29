@@ -1,5 +1,10 @@
 """Testes dos modelos de acompanhamento, notificações e SearchLog."""
 
+import pytest
+from django.contrib.auth import get_user_model
+
+from apps.notifications.models import SearchLog
+
 
 def test_incident_and_area_subscriptions() -> None:
     """Valida criação de inscrições em ocorrência e área geográfica."""
@@ -10,3 +15,22 @@ def test_incident_and_area_subscriptions() -> None:
     # NOTAS DE IMPLEMENTAÇÃO: Marcar com @pytest.mark.django_db após implementar.
     # --------------------------------------------------------------------------
     raise NotImplementedError("TODO: Implementar seguindo TDD")
+
+@pytest.mark.django_db
+def test_search_log_model() -> None:
+    """Valida criação de registros de busca no SearchLog."""
+
+    user = get_user_model().objects.create_user(username="usuario_teste")
+
+    registro = SearchLog.objects.create(
+        user=user,
+        query_text = 'teste_pesquisa',
+        category_name = 'categoria_teste'
+    )
+
+    log = SearchLog.objects.get(id=registro.pk)
+
+    assert log.user == user
+    assert log.query_text == 'teste_pesquisa'
+    assert log.category_name == 'categoria_teste'
+    assert log.created_at is not None

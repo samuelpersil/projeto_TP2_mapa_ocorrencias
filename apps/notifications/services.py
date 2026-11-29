@@ -5,6 +5,8 @@ Responsável pelo Módulo 4: Renato Gabriel Lima da Silva.
 
 from typing import Any
 
+from apps.notifications.models import SearchLog
+
 
 def notify_incident_status_change(incident: Any, new_status: str) -> int:
     """Cria notificações para todos os inscritos quando o status muda."""
@@ -36,11 +38,13 @@ def log_search_query(
     category_name: str = "",
 ) -> None:
     """Registra uma consulta realizada no mapa na tabela SearchLog."""
-    # --------------------------------------------------------------------------
-    # SPRINT 2 - PASSO 7 (Historieta 4 e 5): Helper de Log de Buscas
-    # ORIENTAÇÃO TDD: Testar que chamadas válidas persistem um SearchLog no
-    # banco e ignoram consultas vazias sem lançar exceção.
-    # NOTAS DE IMPLEMENTAÇÃO: Normalizar query_text (strip/lower) antes de
-    # salvar em SearchLog.objects.create(...).
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+
+    query_normalizada = query_text.strip().lower()
+    if not query_normalizada:
+        return
+
+    SearchLog.objects.create(
+        user=user,
+        query_text=query_normalizada,
+        category_name=category_name
+    )
