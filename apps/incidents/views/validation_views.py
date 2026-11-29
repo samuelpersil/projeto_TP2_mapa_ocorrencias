@@ -8,7 +8,14 @@ from django.views.decorators.http import require_POST
 from django.shortcuts import get_object_or_404
 from django.db import IntegrityError, transaction
 
-from apps.incidents.models import Incident, IncidentValidation
+from apps.incidents.models import Incident, IncidentValidation, SystemConfiguration
+
+DEFAULT_CONFIRM_THRESHOLD = 3
+
+def get_confirm_threshold() -> int:
+    """Le o limiar global de confirmacao"""
+    config = SystemConfiguration.objects.first()
+    return getattr(config, "confirm_threshold", DEFAULT_CONFIRM_THRESHOLD)#slk gripei
 
 @require_POST
 def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonResponse:
