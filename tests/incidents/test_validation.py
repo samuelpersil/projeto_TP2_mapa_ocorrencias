@@ -46,8 +46,8 @@ def incident() -> Incident:
     return inc
 
 @pytest.mark.django_db
-def test_confirm_and_resolve_status_transition(client: Client, incident: Incident) -> None:
-    """Valida transição automática de status ao atingir limiares."""
+def test_confirm_and_resolve_status_at_threshold(client: Client, incident: Incident) -> None:
+    """Ao atingir o limiar de confirmacoes, o status vira CONFIRMADA."""
     # --------------------------------------------------------------------------
     # SPRINT 2 - PASSO 2 (Historieta 3): Teste de Transição de Status
     # ORIENTAÇÃO TDD: Simular votos até atingir o limiar de SystemConfiguration
