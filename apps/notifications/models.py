@@ -2,6 +2,7 @@
 
 Responsável pelo Módulo 4: Renato Gabriel Lima da Silva.
 """
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -29,14 +30,6 @@ class IncidentSubscription(models.Model):
 class AreaSubscription(models.Model):
     """Inscrição de um usuário para monitorar um raio geográfico/bairro."""
 
-    # --------------------------------------------------------------------------
-    # SPRINT 2 - PASSO 2 (Historieta 4): Monitoramento de Área Geográfica
-    # ORIENTAÇÃO TDD: Testar criação de área com center_lat, center_lng e
-    # radius_km positivos.
-    # NOTAS DE IMPLEMENTAÇÃO: Campos user (FK), label (CharField), center_lat,
-    # center_lng (FloatField) e radius_km (FloatField).
-    # --------------------------------------------------------------------------
-
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -52,6 +45,11 @@ class AreaSubscription(models.Model):
         verbose_name = "Inscrição em Área"
         verbose_name_plural = "Inscrições em Áreas"
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "label"], name="unique_area_label_per_user"
+            )
+        ]
 
     def clean(self) -> None:
         super().clean()
