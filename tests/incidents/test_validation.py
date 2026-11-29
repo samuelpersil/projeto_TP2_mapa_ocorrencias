@@ -24,7 +24,6 @@ def test_unique_validation_per_user_and_incident() -> None:
     # (user, incident) e esperar IntegrityError.
     # NOTAS DE IMPLEMENTAÇÃO: Usar pytest.raises(IntegrityError).
     # --------------------------------------------------------------------------
-
     user = User.objects.create_user(username="0usuario", password="q1w2e3")
     category = Category.objects.create()
     incident = Incident.objects.create()
@@ -107,7 +106,7 @@ def test_confirm_unknown_incident_returns_404(client):
 
 @pytest.mark.django_db
 def test_confirm_registers_vote_and_returns_200(client):
-    """Usuario autenticvado registar um novo CONFIRM e recebe 200""" #nao eh 200 no pix
+    """Usuario autenticvado registar um novo CONFIRM e recebe 200.""" #nao eh 200 no pix
     user = User.objects.create_user(username="1usuario", password="q1w2e3")
     client.force_login(user)
     incident = Incident.objects.create()
@@ -118,3 +117,15 @@ def test_confirm_registers_vote_and_returns_200(client):
     assert resposta.status_code == 200
     voto = IncidentValidation.objects.get(incident=incident, user=user)
     assert voto.vote_type == IncidentValidation.VoteType.CONFIRM
+
+@pytest.mark.django_db
+def test_confirm_blocks_duplicate_vote(client):
+    """O mesmo usuario nao pode confirmar duas vezes: recebe 409."""
+    user = User.objects.create_user(username="1usuario", password="q1w2e3")
+    client.force_login(user)
+    incident = Incident.objects.create()
+    url = reverse("incidents:confirm_incident", args=[incident.id])
+
+    assert client.post(url).status_code == 200
+    assert client.post(url).status_code == 409
+    assert IncidentValidation.objects.filter(incident=incident, user=user).count() == 1
