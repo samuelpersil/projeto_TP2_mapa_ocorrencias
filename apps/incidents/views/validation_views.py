@@ -5,6 +5,9 @@ Responsável pelo Módulo 3: Luan Vinicius do Nascimento Alves.
 
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.http import require_POST
+from django.shortcuts import get_object_or_404
+
+from apps.incidents.models import Incident
 
 @require_POST
 def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonResponse:
@@ -18,6 +21,8 @@ def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonRespons
     # --------------------------------------------------------------------------
     if not request.user.is_authenticated:
         return JsonResponse({"error": "AUTENTICACAO NECESSARIA"}, status=401)
+
+    incident = get_object_or_404(Incident, pk=incident_id)
 
     raise NotImplementedError("TODO: Implementar seguindo TDD")
 
