@@ -17,7 +17,7 @@ help:
 	@echo "✧ make migrate	  - Executa makemigrations e migrate do Django"
 	@echo "✧ make superuser  - Criar superusuário administrador (opcional)"
 	@echo "✧ make test	  - Executa os testes automatizados com Pytest"
-	@echo "✧ make run	  - Inicia o servidor de desenvolvimento (0.0.0.0:8000)"
+	@echo "✧ make run	  - Inicia o servidor de desenvolvimento (127.0.0.1:8000)"
 	@echo "✧ make cov-html	  - Gera relatório de cobertura em HTML"
 	@echo "✧ make docs-build - Constrói o servidor local de documentação com MkDocs"
 	@echo "✧ make docs-serve - Inicia o servidor local de documentação com MkDocs"
