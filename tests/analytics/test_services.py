@@ -1,10 +1,12 @@
 """Testes dos pipelines analíticos com Pandas e mapa de calor."""
 
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 from apps.analytics.services import (
     compute_incidents_by_category_and_region,
+    compute_temporal_evolution,
     generate_heatmap_coordinates,
 )
 
@@ -32,6 +34,15 @@ def _ponto(lat: float, lng: float, status: str | None = None) -> dict[str, Any]:
     if status is not None:
         ocorrencia["status"] = status
     return ocorrencia
+
+
+def _registro_em(dia: str, hora_utc: int = 15) -> dict[str, Any]:
+    """Monta uma ocorrência simulada criada em AAAA-MM-DD, no horário UTC dado.
+
+    O padrão (15h UTC) equivale a meio-dia em Brasília, longe da virada do dia.
+    """
+    momento = datetime.fromisoformat(f"{dia}T{hora_utc:02d}:00:00")
+    return {"created_at": momento.replace(tzinfo=UTC)}
 
 
 # Duas ocorrências na mesma célula da grade (-15.76, -47.87) e uma em outra.
@@ -165,3 +176,79 @@ def test_generate_heatmap_coordinates_serializavel_e_queryset() -> None:
 
     assert json.loads(json.dumps(pontos)) == pontos
     assert pontos == [[-15.7636, -47.8703, 0.5]]
+
+
+def test_compute_temporal_evolution_empty() -> None:
+    """Sem ocorrências, a série temporal deve ser uma lista vazia."""
+    assert compute_temporal_evolution([]) == []
+
+
+def test_compute_temporal_evolution_diaria() -> None:
+    """Agrupa as ocorrências por dia (freq='D', que é o padrão)."""
+    dados = [
+        _registro_em("2026-11-25"),
+        _registro_em("2026-11-25"),
+        _registro_em("2026-11-26"),
+    ]
+
+    serie = compute_temporal_evolution(dados)
+
+    assert serie == [
+        {"date": "2026-11-25", "total": 2},
+        {"date": "2026-11-26", "total": 1},
+    ]
+
+
+def test_compute_temporal_evolution_preenche_dias_sem_ocorrencia() -> None:
+    """Dias sem ocorrência entram na série com total 0 (gráfico sem buracos)."""
+    dados = [_registro_em("2026-11-25"), _registro_em("2026-11-27")]
+
+    serie = compute_temporal_evolution(dados)
+
+    assert serie == [
+        {"date": "2026-11-25", "total": 1},
+        {"date": "2026-11-26", "total": 0},
+        {"date": "2026-11-27", "total": 1},
+    ]
+
+
+def test_compute_temporal_evolution_ordem_cronologica() -> None:
+    """A série sai em ordem cronológica mesmo com a entrada embaralhada."""
+    dados = [_registro_em("2026-11-27"), _registro_em("2026-11-25")]
+
+    datas = [item["date"] for item in compute_temporal_evolution(dados)]
+
+    assert datas == sorted(datas)
+
+
+def test_compute_temporal_evolution_semanal() -> None:
+    """Agrupa por semana (freq='W'); a data é o domingo em que a semana termina."""
+    dados = [
+        _registro_em("2026-11-23"),  # segunda
+        _registro_em("2026-11-25"),  # quarta, mesma semana
+        _registro_em("2026-12-01"),  # terça da semana seguinte
+    ]
+
+    serie = compute_temporal_evolution(dados, freq="W")
+
+    assert serie == [
+        {"date": "2026-11-29", "total": 2},
+        {"date": "2026-12-06", "total": 1},
+    ]
+
+
+def test_compute_temporal_evolution_usa_fuso_de_brasilia() -> None:
+    """01h UTC de 26/11 ainda é 22h de 25/11 em Brasília, então conta em 25/11."""
+    serie = compute_temporal_evolution([_registro_em("2026-11-26", hora_utc=1)])
+
+    assert serie == [{"date": "2026-11-25", "total": 1}]
+
+
+def test_compute_temporal_evolution_serializavel_e_queryset() -> None:
+    """O retorno vira JSON e a entrada pode ser um QuerySet (objeto com .values())."""
+    queryset = FakeQuerySet([_registro_em("2026-11-25")])
+
+    serie = compute_temporal_evolution(queryset)
+
+    assert json.loads(json.dumps(serie)) == serie
+    assert serie == [{"date": "2026-11-25", "total": 1}]
