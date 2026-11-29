@@ -7,7 +7,7 @@ from django.http import HttpRequest, JsonResponse
 from django.views.decorators.http import require_POST
 from django.shortcuts import get_object_or_404
 
-from apps.incidents.models import Incident
+from apps.incidents.models import Incident, IncidentValidation
 
 @require_POST
 def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonResponse:
@@ -24,7 +24,13 @@ def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonRespons
 
     incident = get_object_or_404(Incident, pk=incident_id)
 
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+    IncidentValidation.objects.create(
+        incident=incident,
+        user=request.user,
+        vote_type=IncidentValidation.VoteType.CONFIRM,
+    )
+
+    return JsonResponse({"confirmacoes": 1})
 
 
 def resolve_incident_view(request: HttpRequest, incident_id: int) -> JsonResponse:
