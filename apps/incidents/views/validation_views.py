@@ -14,6 +14,8 @@ DEFAULT_CONFIRM_THRESHOLD = 3
 
 def get_confirm_threshold() -> int:
     """Le o limiar global de confirmacao"""
+    # TODO(merge Modlo 1): ler SystemConfiguration.confirm_threshold direto,
+    #sem getattr com valor padrao
     config = SystemConfiguration.objects.first()
     return getattr(config, "confirm_threshold", DEFAULT_CONFIRM_THRESHOLD)#slk gripei
 
@@ -33,6 +35,7 @@ def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonRespons
     incident = get_object_or_404(Incident, pk=incident_id)
 
     try:
+        # TODO(merge Módulo 1): trocar os mocks por SystemConfiguration real
         with transaction.atomic():
             IncidentValidation.objects.create(
                 incident=incident,
@@ -47,8 +50,9 @@ def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonRespons
     ).count()
     if total >= get_confirm_threshold():
         incident.status = "CONFIRMADA"
+        # TODO(merge Modulo 1): trocar por save(update_fields=["status"])
         incident.save()
-        
+
     return JsonResponse({"confirmacoes": total})
 
 

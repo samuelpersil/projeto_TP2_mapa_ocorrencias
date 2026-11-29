@@ -42,6 +42,7 @@ def test_unique_validation_per_user_and_incident() -> None:
 @pytest.fixture
 def incident() -> Incident:
     inc = Incident.objects.create()
+    # TODO(merge Modulo 1): remover quando Incident.status existir no modelo ;)
     inc.status = "ABERTA"
     return inc
 
