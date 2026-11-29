@@ -84,3 +84,14 @@ def test_confirm_rejects_get(client):
     url = reverse("incidents:confirm_incident", args=[incident.id])
 
     assert client.get(url).status_code == 405
+
+@pytest.mark.django_db
+def test_confirm_requires_authentication(client):
+    """Usuario anonimo nao pode votar: recebe 401 e nenhum voto eh contado"""
+    incident = Incident.objects.create()
+    url = reverse("incidents:confirm_incident", args=[incident.id])
+
+    resposta = client.post(url)
+
+    assert resposta.status_code == 401
+    assert IncidentValidation.objects.count() == 0
