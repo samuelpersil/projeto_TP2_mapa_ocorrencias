@@ -9,22 +9,47 @@ from django.db import models
 
 
 class IncidentSubscription(models.Model):
-    """Inscrição de um usuário para acompanhar uma ocorrência específica."""
+    """Inscrição de um usuário para acompanhar uma ocorrência específica.
 
-    # --------------------------------------------------------------------------
-    # SPRINT 2 - PASSO 1 (Historieta 4): Inscrição em Ocorrência
-    # ORIENTAÇÃO TDD: Testar em tests/notifications/test_models.py que um usuário
-    # pode seguir uma ocorrência sem duplicidade (UniqueConstraint).
-    # NOTAS DE IMPLEMENTAÇÃO: ForeignKey para User e apps.incidents.Incident.
-    # --------------------------------------------------------------------------
+    Attributes:
+        user: Usuário inscrito na ocorrência.
+        incident: Ocorrência monitorada.
+        created_at: Data/hora de criação da inscrição.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="incident_subscriptions",
+    )
+    incident = models.ForeignKey(
+        "incidents.Incident",
+        on_delete=models.CASCADE,
+        related_name="subscriptions",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = "Inscrição em Ocorrência"
         verbose_name_plural = "Inscrições em Ocorrências"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "incident"],
+                name="unique_user_incident_subscription",
+            )
+        ]
 
     def __str__(self) -> str:
-        """Retorna descrição da inscrição."""
-        raise NotImplementedError("TODO: Implementar seguindo TDD")
+        """Returns a human-readable description of the subscription.
+
+        Returns:
+            str: String identifying the user and incident being followed.
+                Postcondition: result is a non-empty string.
+        """
+        result = f"{self.user} segue ocorrência #{self.incident_id}"
+        assert isinstance(result, str) and len(result) > 0, "Descrição inválida."
+        return result
 
 
 class AreaSubscription(models.Model):

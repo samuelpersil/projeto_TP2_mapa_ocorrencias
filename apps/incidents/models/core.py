@@ -51,21 +51,22 @@ class Category(models.Model):
         ordering = ["name"]
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        """
-        Nome/Motivo: Inicializar Category aceitando aliases em português (nome, icone, cor).
-        Descrição: Garante retrocompatibilidade caso outros módulos ou testes instanciem
-            Category utilizando kwargs em português do esboço inicial.
+        """Initialises a Category accepting Portuguese-alias kwargs.
 
-        Parâmetros:
-            self (Category): Instância de Category em construção.
-            *args (Any): Argumentos posicionais repassados a Model.__init__().
-            **kwargs (Any): Argumentos nomeados repassados a Model.__init__().
+        Provides backwards compatibility for modules or tests that instantiate
+        ``Category`` using kwargs in Portuguese (``nome``, ``icone``, ``cor``).
 
-        Assertiva de Entrada:
-            - kwargs pode conter chaves padrão (name, icon, color) ou aliases (nome, icone, cor).
+        Args:
+            *args (Any): Positional arguments forwarded to ``Model.__init__()``.
+            **kwargs (Any): Keyword arguments forwarded to ``Model.__init__()``.
+                May contain canonical keys (``name``, ``icon``, ``color``) or
+                aliases (``nome``, ``icone``, ``cor``).
+                Precondition: Aliases and canonical keys are mutually exclusive.
 
-        Assertiva de Saída (Valor Retornado):
-            - Retorna None com os atributos canônicos devidamente preenchidos.
+        Returns:
+            None: Attributes are populated on the instance.
+                Postcondition: canonical attributes ``name``, ``icon``, ``color``
+                are set.
         """
         if not args:
             if "nome" in kwargs and "name" not in kwargs:
@@ -107,20 +108,22 @@ class Category(models.Model):
         self.color = value
 
     def clean(self) -> None:
-        """
-        Nome/Motivo: Validar invariantes de nome, ícone e cor da categoria.
-        Descrição: Normaliza espaços do nome e verifica que nome, ícone e cor
-            não estão vazios antes da persistência.
+        """Validates name, icon, and color invariants for the category.
 
-        Parâmetros:
-            self (Category): Instância da categoria a ser validada.
+        Normalises whitespace in ``name`` and raises ``ValidationError`` for
+        any empty required field before persistence.
 
-        Assertiva de Entrada:
-            - self é uma instância de Category com atributos textuais definidos.
+        Args:
+            self (Category): The category instance being validated.
+                Precondition: ``isinstance(self, Category)``.
 
-        Assertiva de Saída (Valor Retornado):
-            - Retorna None se os campos obrigatórios forem válidos; caso contrário,
-              lança ValidationError.
+        Returns:
+            None: Returns without error when all fields are valid.
+                Postcondition: ``self.name`` is stripped of leading/trailing
+                whitespace.
+
+        Raises:
+            ValidationError: If ``name``, ``icon``, or ``color`` is blank.
         """
         assert isinstance(self, Category), "Instância deve ser Category."
         super().clean()
@@ -142,39 +145,34 @@ class Category(models.Model):
             raise ValidationError(errors)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """
-        Nome/Motivo: Garantir validação completa antes de salvar a categoria.
-        Descrição: Executa self.full_clean() antes de delegar para Model.save(),
-            impedindo persistência de categorias inválidas via ORM.
+        """Ensures full validation before persisting the category.
 
-        Parâmetros:
-            self (Category): Instância da categoria a ser persistida.
-            *args (Any): Argumentos posicionais repassados a Model.save().
-            **kwargs (Any): Argumentos nomeados repassados a Model.save().
+        Calls ``self.full_clean()`` before delegating to ``Model.save()``,
+        preventing invalid categories from being persisted via ORM.
 
-        Assertiva de Entrada:
-            - Os dados da categoria satisfazem as regras de clean().
+        Args:
+            *args (Any): Positional arguments forwarded to ``Model.save()``.
+            **kwargs (Any): Keyword arguments forwarded to ``Model.save()``.
+                Precondition: Instance satisfies all ``clean()`` rules.
 
-        Assertiva de Saída (Valor Retornado):
-            - Retorna None e garante self.pk preenchido após persistência.
+        Returns:
+            None: Category is persisted with a populated ``pk``.
+                Postcondition: ``self.pk is not None``.
+
+        Raises:
+            ValidationError: If ``full_clean()`` finds invalid data.
         """
         self.full_clean()
         super().save(*args, **kwargs)
         assert self.pk is not None, "Categoria deve possuir PK após save()."
 
     def __str__(self) -> str:
-        """
-        Nome/Motivo: Representação textual legível da categoria.
-        Descrição: Retorna o nome da categoria para exibição no admin, formulários e logs.
+        """Returns the category name as a human-readable string.
 
-        Parâmetros:
-            self (Category): Instância da categoria.
-
-        Assertiva de Entrada:
-            - self.name é uma string não nula.
-
-        Assertiva de Saída (Valor Retornado):
-            - String contendo o nome da categoria.
+        Returns:
+            str: The category name.
+                Precondition: ``self.name is not None``.
+                Postcondition: Returned value is a non-empty string.
         """
         assert self.name is not None, "Nome da categoria não pode ser None."
         resultado = str(self.name)
@@ -220,21 +218,19 @@ class SystemConfiguration(models.Model):
         verbose_name_plural = "Configurações do Sistema"
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        """
-        Nome/Motivo: Inicializar SystemConfiguration aceitando alias `limiar_confirmacao`.
-        Descrição: Mapeia `limiar_confirmacao` para `confirm_threshold` caso utilizado por
-            outros módulos ou testes.
+        """Initialises SystemConfiguration accepting the ``limiar_confirmacao`` alias.
 
-        Parâmetros:
-            self (SystemConfiguration): Instância em construção.
-            *args (Any): Argumentos posicionais repassados a Model.__init__().
-            **kwargs (Any): Argumentos nomeados repassados a Model.__init__().
+        Maps ``limiar_confirmacao`` to ``confirm_threshold`` for backwards
+        compatibility with other modules or tests.
 
-        Assertiva de Entrada:
-            - kwargs pode conter `confirm_threshold` ou `limiar_confirmacao`.
+        Args:
+            *args (Any): Positional arguments forwarded to ``Model.__init__()``.
+            **kwargs (Any): Keyword arguments forwarded to ``Model.__init__()``.
+                May contain ``confirm_threshold`` or ``limiar_confirmacao``.
+                Precondition: Both keys should not be present simultaneously.
 
-        Assertiva de Saída (Valor Retornado):
-            - Retorna None com os atributos canônicos preenchidos.
+        Returns:
+            None: Canonical attributes are populated on the instance.
         """
         if not args and "limiar_confirmacao" in kwargs and "confirm_threshold" not in kwargs:
             kwargs["confirm_threshold"] = kwargs.pop("limiar_confirmacao")
@@ -252,39 +248,43 @@ class SystemConfiguration(models.Model):
 
     @classmethod
     def get_active(cls) -> "SystemConfiguration | None":
-        """
-        Nome/Motivo: Recuperar a configuração administrativa ativa do sistema.
-        Descrição: Consulta o banco por uma instância de SystemConfiguration marcada
-            como ativa para uso em validações geográficas e limiares.
+        """Retrieves the active global system configuration.
 
-        Parâmetros:
-            cls (type[SystemConfiguration]): Classe do modelo de configuração.
+        Queries the database for a ``SystemConfiguration`` instance marked as
+        active, used for geographic bounds validation and vote thresholds.
 
-        Assertiva de Entrada:
-            - O banco de dados está acessível para leitura via Django ORM.
+        Args:
+            cls (type[SystemConfiguration]): The model class.
+                Precondition: Database is accessible via Django ORM.
 
-        Assertiva de Saída (Valor Retornado):
-            - Instância ativa de SystemConfiguration ou None se não houver cadastro.
+        Returns:
+            SystemConfiguration | None: The active configuration instance, or
+                ``None`` if no active configuration has been created.
+                Postcondition: If not ``None``, ``result.is_active is True``.
         """
         config = cls.objects.filter(is_active=True).first()
         assert config is None or config.is_active, "Configuração retornada deve estar ativa."
         return config
 
     def clean(self) -> None:
-        """
-        Nome/Motivo: Validar invariantes de bounding box, limiares e unicidade ativa.
-        Descrição: Exige min_lat < max_lat, min_lng < max_lng, limiares >= 1 e
-            impede múltiplas instâncias ativas simultaneamente.
+        """Validates bounding-box, threshold, and active-singleton invariants.
 
-        Parâmetros:
-            self (SystemConfiguration): Instância da configuração a validar.
+        Requires ``min_lat < max_lat``, ``min_lng < max_lng``,
+        ``confirm_threshold >= 1``, ``resolve_threshold >= 1``, and prevents
+        more than one active configuration at a time.
 
-        Assertiva de Entrada:
-            - Coordenadas limítrofes e limiares estão preenchidos na instância.
+        Args:
+            self (SystemConfiguration): The configuration instance being validated.
+                Precondition: ``self.min_lat``, ``self.max_lat``, ``self.min_lng``,
+                and ``self.max_lng`` are set.
 
-        Assertiva de Saída (Valor Retornado):
-            - Retorna None se todas as regras forem atendidas; caso contrário,
-              lança ValidationError ou AssertionError.
+        Returns:
+            None: Returns without error when all rules are satisfied.
+
+        Raises:
+            ValidationError: If any bounding-box or threshold rule is violated,
+                or if another active configuration already exists.
+            AssertionError: If latitude or longitude fields are ``None``.
         """
         assert self.min_lat is not None and self.max_lat is not None, "Latitudes obrigatórias."
         assert self.min_lng is not None and self.max_lng is not None, "Longitudes obrigatórias."
@@ -312,38 +312,34 @@ class SystemConfiguration(models.Model):
             raise ValidationError(errors)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """
-        Nome/Motivo: Garantir validação de singleton e limites antes de persistir.
-        Descrição: Executa self.full_clean() antes de salvar no banco de dados.
+        """Enforces singleton validation and bounds before persisting.
 
-        Parâmetros:
-            self (SystemConfiguration): Instância da configuração a persistir.
-            *args (Any): Argumentos posicionais repassados a Model.save().
-            **kwargs (Any): Argumentos nomeados repassados a Model.save().
+        Calls ``self.full_clean()`` before delegating to ``Model.save()``.
 
-        Assertiva de Entrada:
-            - A instância satisfaz as regras estruturais e de unicidade de clean().
+        Args:
+            *args (Any): Positional arguments forwarded to ``Model.save()``.
+            **kwargs (Any): Keyword arguments forwarded to ``Model.save()``.
+                Precondition: Instance satisfies structural and uniqueness rules
+                enforced by ``clean()``.
 
-        Assertiva de Saída (Valor Retornado):
-            - Retorna None com self.pk preenchido após persistência.
+        Returns:
+            None: Configuration is persisted with a populated ``pk``.
+                Postcondition: ``self.pk is not None``.
+
+        Raises:
+            ValidationError: If ``full_clean()`` finds invalid data.
         """
         self.full_clean()
         super().save(*args, **kwargs)
         assert self.pk is not None, "SystemConfiguration deve possuir PK após save()."
 
     def __str__(self) -> str:
-        """
-        Nome/Motivo: Descrição resumida da configuração do sistema.
-        Descrição: Apresenta estado ativo/inativo, limites de coordenadas e limiares.
+        """Returns a human-readable summary of the system configuration.
 
-        Parâmetros:
-            self (SystemConfiguration): Instância da configuração.
-
-        Assertiva de Entrada:
-            - Os campos numéricos da configuração estão definidos.
-
-        Assertiva de Saída (Valor Retornado):
-            - String formatada descrevendo a configuração.
+        Returns:
+            str: Formatted string with active/inactive state, coordinate bounds,
+                and confirmation threshold.
+                Postcondition: Non-empty string.
         """
         estado = "Ativa" if self.is_active else "Inativa"
         resultado = (
@@ -415,22 +411,22 @@ class Incident(models.Model):
         ordering = ["-created_at"]
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        """
-        Nome/Motivo: Inicializar Incident preenchendo coordenadas padrão quando omitidas.
-        Descrição: Garante que instanciações diretas sem latitude/longitude explícitos
-            recebam o centro administrativo padrão antes da checagem de contrato,
-            mantendo bloqueio dos validadores contra valores fora de faixa.
+        """Initialises an Incident filling in default coordinates when omitted.
 
-        Parâmetros:
-            self (Incident): Instância de Incident em construção.
-            *args (Any): Argumentos posicionais repassados a Model.__init__().
-            **kwargs (Any): Argumentos nomeados repassados a Model.__init__().
+        Ensures that direct instantiation without explicit ``latitude``/
+        ``longitude`` receives the default administrative centre coordinates,
+        while field validators still reject out-of-range values.
 
-        Assertiva de Entrada:
-            - kwargs pode omitir ou passar None para latitude/longitude em instanciação direta.
+        Args:
+            *args (Any): Positional arguments forwarded to ``Model.__init__()``.
+            **kwargs (Any): Keyword arguments forwarded to ``Model.__init__()``.
+                May omit or pass ``None`` for ``latitude``/``longitude``.
+                Precondition: If provided, latitude ∈ [-90, 90] and
+                longitude ∈ [-180, 180].
 
-        Assertiva de Saída (Valor Retornado):
-            - Retorna None com latitude e longitude numéricos definidos.
+        Returns:
+            None: Numeric ``latitude`` and ``longitude`` are set on the instance.
+                Postcondition: ``self.latitude is not None and self.longitude is not None``.
         """
         if not args:
             if kwargs.get("latitude") is None:
@@ -440,22 +436,26 @@ class Incident(models.Model):
         super().__init__(*args, **kwargs)
 
     def clean(self) -> None:
-        """
-        Nome/Motivo: Validar invariantes de domínio e perímetro geográfico da ocorrência.
-        Descrição: Verifica se título não é vazio, se a categoria está ativa e se as
-            coordenadas estão dentro do perímetro administrativo ativo em SystemConfiguration
-            (os limites globais [-90, 90] e [-180, 180] já são validados pelos Field validators).
+        """Validates domain invariants and geographic perimeter for the incident.
 
-        Parâmetros:
-            self (Incident): Instância da ocorrência a ser validada antes da persistência.
+        Checks that the title is non-empty, the category is active, and the
+        coordinates fall within the active ``SystemConfiguration`` bounding box
+        (global WGS-84 bounds ``[-90, 90]`` × ``[-180, 180]`` are enforced
+        separately by field validators).
 
-        Assertiva de Entrada:
-            - self.latitude is not None and self.longitude is not None
-            - self.category_id is not None
+        Args:
+            self (Incident): The incident instance being validated before persistence.
+                Precondition: ``self.latitude is not None``.
+                Precondition: ``self.longitude is not None``.
+                Precondition: ``self.category_id is not None``.
 
-        Assertiva de Saída (Valor Retornado):
-            - Retorna None se todas as regras de domínio forem satisfeitas; caso contrário,
-              lança ValidationError ou AssertionError.
+        Returns:
+            None: Returns without error when all domain rules are satisfied.
+
+        Raises:
+            ValidationError: If title is blank, category is inactive, or
+                coordinates are outside the configured bounding box.
+            AssertionError: If latitude, longitude, or category_id is ``None``.
         """
         if self.latitude is None:
             self.latitude = DEFAULT_LATITUDE
@@ -492,22 +492,23 @@ class Incident(models.Model):
             raise ValidationError(errors)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """
-        Nome/Motivo: Impor validação de contrato antes da persistência da ocorrência.
-        Descrição: Garante categoria padrão caso omitida em instanciações mínimas e
-            executa self.full_clean() antes de salvar para acionar validadores de campo
-            e regras de domínio.
+        """Enforces contract validation before persisting the incident.
 
-        Parâmetros:
-            self (Incident): Instância da ocorrência a persistir.
-            *args (Any): Argumentos posicionais repassados a Model.save().
-            **kwargs (Any): Argumentos nomeados repassados a Model.save().
+        Assigns a default category if ``category_id`` is ``None`` and calls
+        ``self.full_clean()`` before saving to trigger field validators and
+        domain rules.
 
-        Assertiva de Entrada:
-            - A instância possui campos válidos ou valores padrão compatíveis.
+        Args:
+            *args (Any): Positional arguments forwarded to ``Model.save()``.
+            **kwargs (Any): Keyword arguments forwarded to ``Model.save()``.
+                Precondition: Instance has valid or default-compatible fields.
 
-        Assertiva de Saída (Valor Retornado):
-            - Retorna None e garante self.pk preenchido após persistência.
+        Returns:
+            None: Incident is persisted with a populated ``pk``.
+                Postcondition: ``self.pk is not None``.
+
+        Raises:
+            ValidationError: If ``full_clean()`` finds invalid data.
         """
         if self.category_id is None:
             default_category, _ = Category.objects.get_or_create(
@@ -520,18 +521,12 @@ class Incident(models.Model):
         assert self.pk is not None, "Ocorrência deve possuir PK após save()."
 
     def __str__(self) -> str:
-        """
-        Nome/Motivo: Representação textual resumida da ocorrência.
-        Descrição: Retorna título, categoria e status para exibição no admin e logs.
+        """Returns a human-readable summary of the incident.
 
-        Parâmetros:
-            self (Incident): Instância da ocorrência.
-
-        Assertiva de Entrada:
-            - self.title e self.status estão definidos.
-
-        Assertiva de Saída (Valor Retornado):
-            - String formatada com título e status da ocorrência.
+        Returns:
+            str: Formatted string with title and status display.
+                Precondition: ``self.title is not None``.
+                Postcondition: Non-empty string.
         """
         assert self.title is not None, "Título da ocorrência não pode ser None."
         resultado = f"{self.title} [{self.get_status_display()}]"

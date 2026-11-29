@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}Notificações — Gestão Urbana{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-md-9 col-lg-7">
+        <h1 class="h4 mb-3">Caixa de Entrada</h1>
+
+        {% if notifications %}
+            <ul class="list-group shadow-sm">
+                {% for notif in notifications %}
+                    <li class="list-group-item {% if not notif.is_read %}list-group-item-primary{% endif %}">
+                        <div class="d-flex w-100 justify-content-between">
+                            <p class="mb-1">{{ notif.message }}</p>
+                            <small class="text-muted">{{ notif.created_at|date:"d/m/Y H:i" }}</small>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <div class="alert alert-info">Você não possui notificações.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
