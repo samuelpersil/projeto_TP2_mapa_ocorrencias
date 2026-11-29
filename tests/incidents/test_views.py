@@ -249,9 +249,7 @@ def test_incidents_geojson_api_user_vote_none_after_cooldown_expires(client: Cli
         user=user,
         vote_type=IncidentValidation.VoteType.RESOLVE,
     )
-    IncidentValidation.objects.filter(pk=voto.pk).update(
-        created_at=timezone.now() - timedelta(minutes=15)
-    )
+    IncidentValidation.objects.filter(pk=voto.pk).update(created_at=timezone.now() - timedelta(minutes=15))
     client.force_login(user)
 
     resposta = client.get("/api/incidents/")
@@ -311,7 +309,6 @@ def test_map_page_renders_area_selection_target_button(client: Client) -> None:
     assert 'data-authenticated="false"' in html
     assert "data-login-url=" in html
     assert "data-subscribe-area-url=" in html
-
 
 
 @pytest.mark.django_db

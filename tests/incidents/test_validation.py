@@ -202,9 +202,7 @@ def test_vote_cooldown_allows_renewed_vote_after_expiry(client: Client) -> None:
 
     assert client.post(confirm_url).status_code == 200
     voto = IncidentValidation.objects.get(incident=incident, user=user)
-    IncidentValidation.objects.filter(pk=voto.pk).update(
-        created_at=timezone.now() - timedelta(minutes=20)
-    )
+    IncidentValidation.objects.filter(pk=voto.pk).update(created_at=timezone.now() - timedelta(minutes=20))
 
     resp = client.post(resolve_url)
     assert resp.status_code == 200

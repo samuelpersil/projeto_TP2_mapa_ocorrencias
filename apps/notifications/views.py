@@ -86,10 +86,9 @@ def subscribe_incident_view(
     except IntegrityError:
         subscribed = True
 
-    is_ajax = (
-        request.headers.get("X-Requested-With") == "XMLHttpRequest"
-        or "application/json" in request.headers.get("Accept", "")
-    )
+    is_ajax = request.headers.get(
+        "X-Requested-With"
+    ) == "XMLHttpRequest" or "application/json" in request.headers.get("Accept", "")
     if is_ajax:
         status_code = 201 if subscribed else 200
         return JsonResponse({"subscribed": subscribed}, status=status_code)

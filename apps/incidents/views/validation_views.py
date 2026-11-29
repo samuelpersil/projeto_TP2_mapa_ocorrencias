@@ -112,9 +112,7 @@ def _build_cooldown_conflict_response(
 
     cooldown_delta = timedelta(minutes=cooldown_minutes)
     remaining_minutes = (
-        0
-        if cooldown_minutes == 0
-        else max(1, math.ceil((cooldown_delta - elapsed).total_seconds() / 60))
+        0 if cooldown_minutes == 0 else max(1, math.ceil((cooldown_delta - elapsed).total_seconds() / 60))
     )
     confirm_count = incident.validations.filter(vote_type=IncidentValidation.VoteType.CONFIRM).count()
     resolve_count = incident.validations.filter(vote_type=IncidentValidation.VoteType.RESOLVE).count()
@@ -176,9 +174,7 @@ def _process_validation_vote(
     if last_vote is not None:
         elapsed = timezone.now() - last_vote.created_at
         if cooldown_minutes == 0 or elapsed < timedelta(minutes=cooldown_minutes):
-            return _build_cooldown_conflict_response(
-                incident, last_vote, cooldown_minutes, elapsed
-            )
+            return _build_cooldown_conflict_response(incident, last_vote, cooldown_minutes, elapsed)
 
         with transaction.atomic():
             last_vote.vote_type = vote_type

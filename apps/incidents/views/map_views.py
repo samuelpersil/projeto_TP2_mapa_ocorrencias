@@ -170,19 +170,12 @@ def incidents_geojson_api(request: HttpRequest) -> JsonResponse:
     user_votes: dict[int, IncidentValidation] = {}
     subscribed_ids: set[int] = set()
     if request.user.is_authenticated:
-        user_votes = {
-            v.incident_id: v for v in IncidentValidation.objects.filter(user=request.user)
-        }
+        user_votes = {v.incident_id: v for v in IncidentValidation.objects.filter(user=request.user)}
         subscribed_ids = set(
-            IncidentSubscription.objects.filter(user=request.user).values_list(
-                "incident_id", flat=True
-            )
+            IncidentSubscription.objects.filter(user=request.user).values_list("incident_id", flat=True)
         )
 
-    features = [
-        _build_incident_feature(inc, user_votes, subscribed_ids, cooldown_minutes, now)
-        for inc in qs
-    ]
+    features = [_build_incident_feature(inc, user_votes, subscribed_ids, cooldown_minutes, now) for inc in qs]
 
     geojson = {"type": "FeatureCollection", "features": features}
     assert geojson["type"] == "FeatureCollection", "Resposta deve ser FeatureCollection."
