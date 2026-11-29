@@ -1,9 +1,9 @@
 """Testes unitários para os modelos Category, SystemConfiguration e Incident."""
 
 import pytest
-
-from apps.incidents.models.core import Category, SystemConfiguration, Incident
 from django.core.exceptions import ValidationError
+
+from apps.incidents.models.core import Category, SystemConfiguration
 
 
 @pytest.mark.django_db
@@ -20,15 +20,25 @@ def test_create_category() -> None:
         categoria_repetida.full_clean()
 
 
-def test_system_configuration_singleton() -> None:
-    """Valida que SystemConfiguration mantém apenas uma instância ativa."""
-    # --------------------------------------------------------------------------
-    # SPRINT 1 - PASSO 2 (Historieta 6): Teste de Singleton de Configuração
-    # ORIENTAÇÃO TDD: Garantir que bounding box GPS inválido lance ValidationError.
-    # NOTAS DE IMPLEMENTAÇÃO: Usar pytest.raises(ValidationError).
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+@pytest.mark.parametrize(
+    "limites",
+    [
+        {"min_lat": -15.0, "max_lat": -16.0},
+        {"min_lng": -47.0, "max_lng": -48.0},
+        {"min_lat": -91.0},
+        {"max_lat": 91.0},
+        {"min_lng": -181.0},
+        {"max_lng": 181.0},
+    ],
+)
+def test_system_configuration_rejeita_limites_invalidos(
+    limites: dict[str, float],
+) -> None:
+    """Valida ordem e intervalo geográfico dos limites."""
+    configuracao = SystemConfiguration(**limites)
 
+    with pytest.raises(ValidationError):
+        configuracao.full_clean()
 
 def test_create_incident() -> None:
     """Valida a criação de uma ocorrência com coordenadas GPS válidas."""
