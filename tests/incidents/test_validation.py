@@ -24,7 +24,7 @@ def test_unique_validation_per_user_and_incident() -> None:
     # NOTAS DE IMPLEMENTAÇÃO: Usar pytest.raises(IntegrityError).
     # --------------------------------------------------------------------------
     user = User.objects.create_user(username="0usuario", password="q1w2e3")
-    category = Category.objects.create()
+    Category.objects.create()
     incident = Incident.objects.create()
     # campos do modelo Incident ainda nao tao no projeto, por isso ta vazio
 

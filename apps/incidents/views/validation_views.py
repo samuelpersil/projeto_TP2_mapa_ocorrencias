@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
 
 from apps.incidents.models import Incident, IncidentValidation, SystemConfiguration
+from apps.notifications.services import notify_incident_status_change
 
 
 def get_confirm_threshold() -> int:
@@ -89,11 +90,7 @@ def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonRespons
     if total >= get_confirm_threshold() and incident.status != Incident.Status.CONFIRMADA:
         incident.status = Incident.Status.CONFIRMADA
         incident.save(update_fields=["status"])
-        try:
-            from apps.notifications.services import notify_incident_status_change
-            notify_incident_status_change(incident, Incident.Status.CONFIRMADA.label)
-        except Exception:  # noqa: BLE001
-            pass
+        notify_incident_status_change(incident, Incident.Status.CONFIRMADA.label)
 
     return JsonResponse({"confirmacoes": total})
 
@@ -142,10 +139,6 @@ def resolve_incident_view(request: HttpRequest, incident_id: int) -> JsonRespons
     if total >= get_resolve_threshold() and incident.status != Incident.Status.RESOLVIDA:
         incident.status = Incident.Status.RESOLVIDA
         incident.save(update_fields=["status"])
-        try:
-            from apps.notifications.services import notify_incident_status_change
-            notify_incident_status_change(incident, Incident.Status.RESOLVIDA.label)
-        except Exception:  # noqa: BLE001
-            pass
+        notify_incident_status_change(incident, Incident.Status.RESOLVIDA.label)
 
     return JsonResponse({"resolucoes": total})

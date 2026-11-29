@@ -10,6 +10,7 @@ from django.views.decorators.http import require_http_methods
 
 from apps.incidents.forms import IncidentForm
 from apps.incidents.models import Category, Incident, SystemConfiguration
+from apps.incidents.views.utils import apply_incident_filters
 from apps.notifications.services import log_search_query, notify_area_subscribers
 
 
@@ -65,10 +66,7 @@ def incidents_geojson_api(request: HttpRequest) -> JsonResponse:
     category_filter = request.GET.get("category", "").strip()
     status_filter = request.GET.get("status", "").strip()
 
-    if category_filter:
-        qs = qs.filter(category__name__iexact=category_filter)
-    if status_filter:
-        qs = qs.filter(status__iexact=status_filter)
+    qs = apply_incident_filters(qs, category_filter, status_filter)
 
     # Bounding-box filter
     try:

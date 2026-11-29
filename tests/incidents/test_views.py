@@ -1,23 +1,200 @@
-"""Testes de integração para as views do mapa e cadastro de ocorrências."""
+"""Testes de integração para as views do mapa e cadastro de ocorrências.
 
+Inclui testes Black-Box (Caixa Fechada) de HTTP e testes de estrutura GeoJSON.
+"""
+
+import pytest
+from django.contrib.auth import get_user_model
 from django.test import Client
+from django.urls import reverse
+
+from apps.incidents.models import Category, Incident
+
+User = get_user_model()
 
 
+@pytest.mark.django_db
 def test_map_view_status_200(client: Client) -> None:
-    """Valida que a página principal do mapa responde com HTTP 200."""
+    """Valida que a página principal do mapa responde com HTTP 200.
 
+    Black-Box: GET / deve retornar HTTP 200 e renderizar incidents/map.html.
+    """
     resposta = client.get("/")
 
     assert resposta.status_code == 200
     assert "incidents/map.html" in (t.name for t in resposta.templates)
 
 
-def test_incidents_geojson_api(client: Client) -> None:
-    """Valida o endpoint JSON de ocorrências filtradas por bounding box."""
-    # --------------------------------------------------------------------------
-    # SPRINT 1 - PASSO 2 (Historieta 2): Teste da API GeoJSON do Mapa
-    # ORIENTAÇÃO TDD: Fazer GET /api/incidents/ com parâmetros de bounding box
-    # e validar que apenas ocorrências dentro da área são retornadas.
-    # NOTAS DE IMPLEMENTAÇÃO: Checar response.json() e estrutura GeoJSON.
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+@pytest.mark.django_db
+def test_incidents_geojson_api_empty(client: Client) -> None:
+    """Valida que /api/incidents/ retorna FeatureCollection vazio sem dados.
+
+    Black-Box (Caixa Fechada): sem ocorrências no banco, features deve ser [].
+    """
+    resposta = client.get("/api/incidents/")
+
+    assert resposta.status_code == 200
+    dados = resposta.json()
+    assert dados["type"] == "FeatureCollection"
+    assert dados["features"] == []
+
+
+@pytest.mark.django_db
+def test_incidents_geojson_api_returns_incident(client: Client) -> None:
+    """Valida que /api/incidents/ retorna ocorrências existentes em formato GeoJSON.
+
+    Black-Box (Caixa Fechada): com uma ocorrência no banco, features deve ter 1 item
+    com as propriedades corretas.
+    """
+    category = Category.objects.create(name="Buraco")
+    Incident.objects.create(
+        title="Buraco na via",
+        category=category,
+        latitude=-15.79,
+        longitude=-47.88,
+    )
+
+    resposta = client.get("/api/incidents/")
+
+    assert resposta.status_code == 200
+    dados = resposta.json()
+    assert dados["type"] == "FeatureCollection"
+    assert len(dados["features"]) == 1
+    feature = dados["features"][0]
+    assert feature["type"] == "Feature"
+    assert feature["geometry"]["type"] == "Point"
+    assert feature["geometry"]["coordinates"] == [-47.88, -15.79]
+    props = feature["properties"]
+    assert props["title"] == "Buraco na via"
+    assert props["category"] == "Buraco"
+    assert "status" in props
+    assert "created_at" in props
+
+
+@pytest.mark.django_db
+def test_incidents_geojson_api_bounding_box_filter(client: Client) -> None:
+    """Valida que o filtro por bounding box exclui ocorrências fora da área.
+
+    Black-Box (Caixa Fechada): duas ocorrências; apenas a dentro do bbox deve aparecer.
+    """
+    category = Category.objects.create(name="Iluminação")
+    Incident.objects.create(
+        title="Dentro do bbox",
+        category=category,
+        latitude=-15.79,
+        longitude=-47.88,
+    )
+    Incident.objects.create(
+        title="Fora do bbox",
+        category=category,
+        latitude=-10.00,
+        longitude=-40.00,
+    )
+
+    resposta = client.get(
+        "/api/incidents/",
+        {"min_lat": -16.0, "max_lat": -15.0, "min_lng": -48.0, "max_lng": -47.0},
+    )
+
+    assert resposta.status_code == 200
+    dados = resposta.json()
+    assert len(dados["features"]) == 1
+    assert dados["features"][0]["properties"]["title"] == "Dentro do bbox"
+
+
+@pytest.mark.django_db
+def test_incidents_geojson_api_category_filter(client: Client) -> None:
+    """Valida que o filtro por categoria retorna apenas ocorrências da categoria.
+
+    White-Box (Caixa Aberta): testa o branch de filtro por nome de categoria.
+    """
+    cat_buraco = Category.objects.create(name="Buraco")
+    cat_luz = Category.objects.create(name="Iluminação")
+    Incident.objects.create(title="Buraco", category=cat_buraco, latitude=-15.79, longitude=-47.88)
+    Incident.objects.create(title="Poste", category=cat_luz, latitude=-15.80, longitude=-47.89)
+
+    resposta = client.get("/api/incidents/", {"category": "Buraco"})
+
+    dados = resposta.json()
+    assert len(dados["features"]) == 1
+    assert dados["features"][0]["properties"]["category"] == "Buraco"
+
+
+@pytest.mark.django_db
+def test_create_incident_view_requires_login(client: Client) -> None:
+    """Valida que GET /ocorrencias/nova/ redireciona usuário anônimo para login.
+
+    Black-Box (Caixa Fechada): 302 para página de login.
+    """
+    url = reverse("incidents:create_incident")
+    resposta = client.get(url)
+
+    assert resposta.status_code == 302
+    assert "/accounts/login/" in resposta["Location"]
+
+
+@pytest.mark.django_db
+def test_create_incident_view_get_authenticated(client: Client) -> None:
+    """Valida que GET /ocorrencias/nova/ renderiza o formulário para usuário autenticado.
+
+    Black-Box (Caixa Fechada): HTTP 200 e template incidents/incident_form.html.
+    """
+    user = User.objects.create_user(username="cidadao", password="senha_123")
+    client.force_login(user)
+    url = reverse("incidents:create_incident")
+
+    resposta = client.get(url)
+
+    assert resposta.status_code == 200
+    assert "incidents/incident_form.html" in (t.name for t in resposta.templates)
+
+
+@pytest.mark.django_db
+def test_create_incident_view_post_valid(client: Client) -> None:
+    """Valida criação de ocorrência via POST com dados válidos.
+
+    Black-Box (Caixa Fechada): POST com dados válidos → 302 e Incident persistido.
+    """
+    user = User.objects.create_user(username="cidadao2", password="senha_123")
+    client.force_login(user)
+    category = Category.objects.create(name="Drenagem")
+    url = reverse("incidents:create_incident")
+
+    resposta = client.post(
+        url,
+        {
+            "title": "Bueiro entupido",
+            "category": category.pk,
+            "latitude": -15.79,
+            "longitude": -47.88,
+            "description": "",
+        },
+    )
+
+    assert resposta.status_code == 302
+    assert Incident.objects.filter(title="Bueiro entupido", reporter=user).exists()
+
+
+@pytest.mark.django_db
+def test_create_incident_view_post_invalid(client: Client) -> None:
+    """Valida que POST com título vazio re-renderiza o formulário com erro.
+
+    Black-Box (Caixa Fechada): POST inválido → HTTP 200 com erros de formulário.
+    """
+    user = User.objects.create_user(username="cidadao3", password="senha_123")
+    client.force_login(user)
+    category = Category.objects.create(name="Trânsito")
+    url = reverse("incidents:create_incident")
+
+    resposta = client.post(
+        url,
+        {
+            "title": "   ",
+            "category": category.pk,
+            "latitude": -15.79,
+            "longitude": -47.88,
+        },
+    )
+
+    assert resposta.status_code == 200
+    assert "incidents/incident_form.html" in (t.name for t in resposta.templates)

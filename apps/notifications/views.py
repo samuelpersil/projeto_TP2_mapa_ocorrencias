@@ -78,6 +78,34 @@ def subscribe_incident_view(request: HttpRequest, incident_id: int) -> JsonRespo
         return JsonResponse({"subscribed": True})
 
 
+def _validate_area_params(
+    label: str,
+    center_lat: float,
+    center_lng: float,
+    radius_km: float,
+) -> str:
+    """Validates area subscription parameters and returns an error message or empty string.
+
+    Args:
+        label (str): Non-empty area label. Precondition: ``isinstance(label, str)``.
+        center_lat (float): Latitude of area centre. Precondition: ``-90 <= center_lat <= 90``.
+        center_lng (float): Longitude of area centre. Precondition: ``-180 <= center_lng <= 180``.
+        radius_km (float): Coverage radius in kilometres. Precondition: ``radius_km > 0``.
+
+    Returns:
+        str: Empty string when all parameters are valid; human-readable error message otherwise.
+    """
+    if not label:
+        return "O campo label é obrigatório."
+    if not -90 <= center_lat <= 90:
+        return "Latitude fora do intervalo [-90, 90]."
+    if not -180 <= center_lng <= 180:
+        return "Longitude fora do intervalo [-180, 180]."
+    if radius_km <= 0:
+        return "O raio deve ser maior que zero."
+    return ""
+
+
 @login_required
 @require_POST
 def subscribe_area_view(request: HttpRequest) -> JsonResponse:
@@ -109,14 +137,9 @@ def subscribe_area_view(request: HttpRequest) -> JsonResponse:
     except (ValueError, TypeError):
         return JsonResponse({"error": "Parâmetros numéricos inválidos."}, status=400)
 
-    if not label:
-        return JsonResponse({"error": "O campo label é obrigatório."}, status=400)
-    if not -90 <= center_lat <= 90:
-        return JsonResponse({"error": "Latitude fora do intervalo [-90, 90]."}, status=400)
-    if not -180 <= center_lng <= 180:
-        return JsonResponse({"error": "Longitude fora do intervalo [-180, 180]."}, status=400)
-    if radius_km <= 0:
-        return JsonResponse({"error": "O raio deve ser maior que zero."}, status=400)
+    error = _validate_area_params(label, center_lat, center_lng, radius_km)
+    if error:
+        return JsonResponse({"error": error}, status=400)
 
     try:
         sub = AreaSubscription.objects.create(
