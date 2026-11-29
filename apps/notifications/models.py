@@ -106,10 +106,7 @@ class SearchLog(models.Model):
     # --------------------------------------------------------------------------
 
     user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
     )
 
     category_name = models.CharField(max_length=100, blank=True)

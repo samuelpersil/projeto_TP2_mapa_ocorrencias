@@ -28,15 +28,11 @@ def test_log_search_query() -> None:
     log_search_query(
         user=user,
         query_text="  Teste de Consulta  ",
-        category_name="Categoria de Teste"
+        category_name="Categoria de Teste",
     )
 
     # Salvar uma vazia
-    log_search_query(
-        user=user,
-        query_text="   ",
-        category_name="Categoria de Teste"
-    )
+    log_search_query(user=user, query_text="   ", category_name="Categoria de Teste")
 
     # Verificar que apenas a consulta válida foi persistida
     assert SearchLog.objects.filter(user=user).count() == 1
