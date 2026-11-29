@@ -95,3 +95,12 @@ def test_confirm_requires_authentication(client):
 
     assert resposta.status_code == 401
     assert IncidentValidation.objects.count() == 0
+
+@pytest.mark.django_db
+def test_confirm_unknown_incident_returns_404(client):
+    """Confirmar uma ocorrencia que nao existe retornar 404"""
+    user = User.objects.create_user(username="1usuario", password="q1w2e3")
+    client.force_login(user)
+    url = reverse("incidents:confirm_incident", args=[99999])#numero ridiculo de alto pra nao criarem :)
+
+    assert client.post(url).status_code == 404
