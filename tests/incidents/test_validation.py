@@ -143,4 +143,4 @@ def test_confirm_below_threshold_keeps_status(client, incident):
 
     assert resposta.status_code == 200
     assert resposta.json()["confirmacoes"] == 1
-    assert incident.status == "ABERTURA"
+    assert incident.status == "ABERTA"
