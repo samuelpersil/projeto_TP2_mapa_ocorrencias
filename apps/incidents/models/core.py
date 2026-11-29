@@ -13,12 +13,21 @@ MIN_LATITUDE = -90.0
 MAX_LATITUDE = 90.0
 MIN_LONGITUDE = -180.0
 MAX_LONGITUDE = 180.0
+DEFAULT_LATITUDE = -15.7942
+DEFAULT_LONGITUDE = -47.8822
+DEFAULT_CATEGORY_NAME = "Geral"
+DEFAULT_INCIDENT_TITLE = "Ocorrência sem título"
 
 
 class Category(models.Model):
     """Categoria de ocorrência urbana permitida no sistema."""
 
-    name = models.CharField(max_length=100, unique=True, verbose_name="Nome")
+    name = models.CharField(
+        max_length=100,
+        unique=True,
+        default=DEFAULT_CATEGORY_NAME,
+        verbose_name="Nome",
+    )
     icon = models.CharField(
         max_length=50,
         default="bi-exclamation-triangle",
@@ -255,7 +264,11 @@ class Incident(models.Model):
         CONFIRMADA = "CONFIRMADA", "Confirmada"
         RESOLVIDA = "RESOLVIDA", "Resolvida"
 
-    title = models.CharField(max_length=150, verbose_name="Título")
+    title = models.CharField(
+        max_length=150,
+        default=DEFAULT_INCIDENT_TITLE,
+        verbose_name="Título",
+    )
     category = models.ForeignKey(
         Category,
         on_delete=models.PROTECT,
@@ -270,8 +283,8 @@ class Incident(models.Model):
         related_name="reported_incidents",
         verbose_name="Autor",
     )
-    latitude = models.FloatField(verbose_name="Latitude")
-    longitude = models.FloatField(verbose_name="Longitude")
+    latitude = models.FloatField(default=DEFAULT_LATITUDE, verbose_name="Latitude")
+    longitude = models.FloatField(default=DEFAULT_LONGITUDE, verbose_name="Longitude")
     photo = models.ImageField(
         upload_to="incidents/photos/",
         blank=True,
@@ -351,8 +364,9 @@ class Incident(models.Model):
     def save(self, *args: Any, **kwargs: Any) -> None:
         """
         Nome/Motivo: Impor validação de contrato antes da persistência da ocorrência.
-        Descrição: Executa self.full_clean() antes de salvar para bloquear criação ou
-            atualização com GPS fora do bounding box, categoria inativa ou status inválido.
+        Descrição: Garante categoria padrão caso omitida em instanciações mínimas e
+            executa self.full_clean() antes de salvar para bloquear GPS fora do
+            bounding box, categoria inativa ou status inválido.
 
         Parâmetros:
             self (Incident): Instância da ocorrência a persistir.
@@ -360,11 +374,17 @@ class Incident(models.Model):
             **kwargs (Any): Argumentos nomeados repassados a Model.save().
 
         Assertiva de Entrada:
-            - A instância possui campos obrigatórios preenchidos e válidos.
+            - A instância possui campos válidos ou valores padrão compatíveis.
 
         Assertiva de Saída (Valor Retornado):
             - Retorna None e garante self.pk preenchido após persistência.
         """
+        if self.category_id is None:
+            default_category, _ = Category.objects.get_or_create(
+                name=DEFAULT_CATEGORY_NAME,
+                defaults={"is_active": True},
+            )
+            self.category = default_category
         self.full_clean()
         super().save(*args, **kwargs)
         assert self.pk is not None, "Ocorrência deve possuir PK após save()."

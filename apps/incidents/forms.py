@@ -83,6 +83,13 @@ class IncidentForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         assert "category" in self.fields, "Campo category deve existir no formulário."
         self.fields["category"].queryset = Category.objects.filter(is_active=True).order_by("name")
+        self.fields["title"].required = True
+        self.fields["title"].initial = ""
+        self.fields["category"].required = True
+        self.fields["latitude"].required = True
+        self.fields["latitude"].initial = None
+        self.fields["longitude"].required = True
+        self.fields["longitude"].initial = None
         self.fields["description"].required = False
         self.fields["photo"].required = False
 
