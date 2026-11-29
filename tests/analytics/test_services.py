@@ -8,6 +8,7 @@ from apps.analytics.services import (
     compute_active_users_per_day,
     compute_incidents_by_category_and_region,
     compute_temporal_evolution,
+    compute_top_search_queries,
     generate_heatmap_coordinates,
 )
 
@@ -36,6 +37,11 @@ def _registro_de(
     registro = _registro_em(dia, hora_utc)
     registro["reporter_id"] = reporter_id
     return registro
+
+
+def _buscas(*termos: str | None) -> list[dict[str, Any]]:
+    """Monta registros simulados de SearchLog, um para cada termo buscado."""
+    return [{"query_text": termo} for termo in termos]
 
 
 def _ponto(lat: float, lng: float, status: str | None = None) -> dict[str, Any]:
@@ -340,3 +346,63 @@ def test_compute_active_users_per_day_serializavel_e_queryset() -> None:
 
     assert json.loads(json.dumps(resultado)) == resultado
     assert resultado == [{"date": "2026-11-25", "active_users": 1}]
+
+
+def test_compute_top_search_queries_empty() -> None:
+    """Sem buscas registradas, o ranking deve ser uma lista vazia."""
+    assert compute_top_search_queries([]) == []
+
+
+def test_compute_top_search_queries_ordem_decrescente() -> None:
+    """Os termos saem do mais buscado para o menos buscado."""
+    dados = _buscas("lixo", "buraco", "iluminação", "buraco", "iluminação", "buraco")
+
+    ranking = compute_top_search_queries(dados)
+
+    assert ranking == [
+        {"query": "buraco", "total": 3},
+        {"query": "iluminação", "total": 2},
+        {"query": "lixo", "total": 1},
+    ]
+
+
+def test_compute_top_search_queries_respeita_limit() -> None:
+    """O parâmetro limit corta o ranking nos N termos mais buscados."""
+    dados = _buscas("lixo", "buraco", "iluminação", "buraco", "iluminação", "buraco")
+
+    ranking = compute_top_search_queries(dados, limit=2)
+
+    assert [item["query"] for item in ranking] == ["buraco", "iluminação"]
+
+
+def test_compute_top_search_queries_limit_padrao_e_10() -> None:
+    """Sem informar o limit, devolve no máximo 10 termos."""
+    dados = _buscas(*[f"termo{numero:02d}" for numero in range(12)])
+
+    assert len(compute_top_search_queries(dados)) == 10
+
+
+def test_compute_top_search_queries_desempate_alfabetico() -> None:
+    """Em caso de empate na frequência, desempata por ordem alfabética."""
+    dados = _buscas("zebra", "abelha", "zebra", "abelha", "mesa")
+
+    ranking = compute_top_search_queries(dados)
+
+    assert [item["query"] for item in ranking] == ["abelha", "zebra", "mesa"]
+
+
+def test_compute_top_search_queries_ignora_termos_vazios() -> None:
+    """Termos vazios, só com espaços ou None não entram no ranking."""
+    dados = _buscas("buraco", "", "   ", None, "buraco")
+
+    assert compute_top_search_queries(dados) == [{"query": "buraco", "total": 2}]
+
+
+def test_compute_top_search_queries_serializavel_e_queryset() -> None:
+    """O retorno vira JSON e a entrada pode ser um QuerySet (objeto com .values())."""
+    queryset = FakeQuerySet(_buscas("buraco", "buraco"))
+
+    ranking = compute_top_search_queries(queryset)
+
+    assert json.loads(json.dumps(ranking)) == ranking
+    assert ranking == [{"query": "buraco", "total": 2}]
