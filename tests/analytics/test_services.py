@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from apps.analytics.services import (
+    compute_active_users_per_day,
     compute_incidents_by_category_and_region,
     compute_temporal_evolution,
     generate_heatmap_coordinates,
@@ -26,6 +27,15 @@ class FakeQuerySet:
 def _incidente(category: str, lat: float, lng: float) -> dict[str, Any]:
     """Monta uma ocorrência simulada com os campos usados na agregação."""
     return {"category": category, "latitude": lat, "longitude": lng}
+
+
+def _registro_de(
+    reporter_id: int | None, dia: str, hora_utc: int = 15
+) -> dict[str, Any]:
+    """Monta uma ocorrência simulada com autor (None = registro anônimo)."""
+    registro = _registro_em(dia, hora_utc)
+    registro["reporter_id"] = reporter_id
+    return registro
 
 
 def _ponto(lat: float, lng: float, status: str | None = None) -> dict[str, Any]:
@@ -252,3 +262,81 @@ def test_compute_temporal_evolution_serializavel_e_queryset() -> None:
 
     assert json.loads(json.dumps(serie)) == serie
     assert serie == [{"date": "2026-11-25", "total": 1}]
+
+
+def test_compute_active_users_per_day_empty() -> None:
+    """Sem ocorrências, a lista de usuários ativos deve ser vazia."""
+    assert compute_active_users_per_day([]) == []
+
+
+def test_compute_active_users_per_day() -> None:
+    """Conta usuários distintos em cada dia."""
+    dados = [
+        _registro_de(1, "2026-11-25"),
+        _registro_de(2, "2026-11-25"),
+        _registro_de(1, "2026-11-26"),
+    ]
+
+    resultado = compute_active_users_per_day(dados)
+
+    assert resultado == [
+        {"date": "2026-11-25", "active_users": 2},
+        {"date": "2026-11-26", "active_users": 1},
+    ]
+
+
+def test_compute_active_users_per_day_mesmo_usuario_conta_uma_vez() -> None:
+    """Vários registros do mesmo usuário no mesmo dia contam como 1 (nunique)."""
+    dados = [
+        _registro_de(1, "2026-11-25"),
+        _registro_de(1, "2026-11-25"),
+        _registro_de(1, "2026-11-25"),
+    ]
+
+    assert compute_active_users_per_day(dados) == [
+        {"date": "2026-11-25", "active_users": 1}
+    ]
+
+
+def test_compute_active_users_per_day_ignora_anonimos() -> None:
+    """Registros sem autor não contam e dias só com anônimos não aparecem."""
+    dados = [
+        _registro_de(1, "2026-11-25"),
+        _registro_de(None, "2026-11-25"),
+        _registro_de(None, "2026-11-26"),
+    ]
+
+    assert compute_active_users_per_day(dados) == [
+        {"date": "2026-11-25", "active_users": 1}
+    ]
+
+
+def test_compute_active_users_per_day_ordem_cronologica() -> None:
+    """A lista sai em ordem cronológica mesmo com a entrada embaralhada."""
+    dados = [_registro_de(1, "2026-11-27"), _registro_de(2, "2026-11-25")]
+
+    datas = [item["date"] for item in compute_active_users_per_day(dados)]
+
+    assert datas == sorted(datas)
+
+
+def test_compute_active_users_per_day_usa_fuso_de_brasilia() -> None:
+    """01h UTC de 26/11 ainda é 25/11 em Brasília, então os dois caem no mesmo dia."""
+    dados = [
+        _registro_de(1, "2026-11-26", hora_utc=1),
+        _registro_de(2, "2026-11-25"),
+    ]
+
+    assert compute_active_users_per_day(dados) == [
+        {"date": "2026-11-25", "active_users": 2}
+    ]
+
+
+def test_compute_active_users_per_day_serializavel_e_queryset() -> None:
+    """O retorno vira JSON e a entrada pode ser um QuerySet (objeto com .values())."""
+    queryset = FakeQuerySet([_registro_de(1, "2026-11-25")])
+
+    resultado = compute_active_users_per_day(queryset)
+
+    assert json.loads(json.dumps(resultado)) == resultado
+    assert resultado == [{"date": "2026-11-25", "active_users": 1}]
