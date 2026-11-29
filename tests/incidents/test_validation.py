@@ -1,6 +1,5 @@
 """Testes unitários e de integração para validação comunitária."""
 
-from django.test import Client
 from unittest.mock import patch
 
 import pytest
@@ -8,9 +7,8 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError
 from django.test import Client
 from django.urls import reverse
-import pytest
 
-from apps.incidents.models import Category, Incident, IncidentValidation, SystemConfiguration
+from apps.incidents.models import Category, Incident, IncidentValidation
 
 User = get_user_model()
 VIEWS = "apps.incidents.views.validation_views"
