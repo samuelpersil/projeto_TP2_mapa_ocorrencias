@@ -16,6 +16,9 @@ def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonRespons
     # NOTAS DE IMPLEMENTAÇÃO: Usar transaction.atomic() e consultar o limiar
     # global em SystemConfiguration antes de alterar o status do Incident.
     # --------------------------------------------------------------------------
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "AUTENTICACAO NECESSARIA"}, status=401)
+
     raise NotImplementedError("TODO: Implementar seguindo TDD")
 
 
