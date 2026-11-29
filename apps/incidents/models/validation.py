@@ -3,8 +3,9 @@
 Responsável pelo Módulo 3: Luan Vinicius do Nascimento Alves.
 """
 
-from django.db import models
 from django.conf import settings
+from django.db import models
+
 
 class IncidentValidation(models.Model):
     """Voto de validação comunitária ('Ainda está lá' ou 'Já foi resolvido')."""
@@ -20,7 +21,7 @@ class IncidentValidation(models.Model):
     class VoteType(models.TextChoices):
         CONFIRM = "CONFIRM", "AINDA ESTA LA"
         RESOLVE = "RESOLVE", "JA FOI RESOLVIDO"
-    
+
     incident = models.ForeignKey(
         "incidents.Incident",
         on_delete=models.CASCADE,

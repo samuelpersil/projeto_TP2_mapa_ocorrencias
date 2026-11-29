@@ -3,64 +3,387 @@
 Responsável pelo Módulo 1: Giovanna Sperandio (Scrum Master).
 """
 
+from typing import Any
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
+
+MIN_LATITUDE = -90.0
+MAX_LATITUDE = 90.0
+MIN_LONGITUDE = -180.0
+MAX_LONGITUDE = 180.0
 
 
 class Category(models.Model):
     """Categoria de ocorrência urbana permitida no sistema."""
 
-    # --------------------------------------------------------------------------
-    # SPRINT 1 - PASSO 1 (Historieta 6): Modelo de Categorias de Ocorrência
-    # ORIENTAÇÃO TDD: Escrever teste em tests/incidents/test_models.py validando
-    # criação de categoria, unicidade do nome e representação __str__.
-    # NOTAS DE IMPLEMENTAÇÃO: Adicionar campos name (CharField unique),
-    # icon (CharField) e color (CharField) com valores padrão.
-    # --------------------------------------------------------------------------
+    name = models.CharField(max_length=100, unique=True, verbose_name="Nome")
+    icon = models.CharField(
+        max_length=50,
+        default="bi-exclamation-triangle",
+        verbose_name="Ícone",
+    )
+    color = models.CharField(
+        max_length=20,
+        default="#dc3545",
+        verbose_name="Cor",
+    )
+    is_active = models.BooleanField(default=True, verbose_name="Ativa")
 
     class Meta:
         verbose_name = "Categoria"
         verbose_name_plural = "Categorias"
+        ordering = ["name"]
+
+    def clean(self) -> None:
+        """
+        Nome/Motivo: Validar invariantes de nome, ícone e cor da categoria.
+        Descrição: Normaliza espaços do nome e verifica que nome, ícone e cor
+            não estão vazios antes da persistência.
+
+        Parâmetros:
+            self (Category): Instância da categoria a ser validada.
+
+        Assertiva de Entrada:
+            - self é uma instância de Category com atributos textuais definidos.
+
+        Assertiva de Saída (Valor Retornado):
+            - Retorna None se os campos obrigatórios forem válidos; caso contrário,
+              lança ValidationError.
+        """
+        assert isinstance(self, Category), "Instância deve ser Category."
+        super().clean()
+
+        errors: dict[str, str] = {}
+        normalized_name = (self.name or "").strip()
+        if not normalized_name:
+            errors["name"] = "O nome da categoria é obrigatório."
+        else:
+            self.name = normalized_name
+
+        if not (self.icon or "").strip():
+            errors["icon"] = "O ícone da categoria é obrigatório."
+
+        if not (self.color or "").strip():
+            errors["color"] = "A cor da categoria é obrigatória."
+
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """
+        Nome/Motivo: Garantir validação completa antes de salvar a categoria.
+        Descrição: Executa self.full_clean() antes de delegar para Model.save(),
+            impedindo persistência de categorias inválidas via ORM.
+
+        Parâmetros:
+            self (Category): Instância da categoria a ser persistida.
+            *args (Any): Argumentos posicionais repassados a Model.save().
+            **kwargs (Any): Argumentos nomeados repassados a Model.save().
+
+        Assertiva de Entrada:
+            - Os dados da categoria satisfazem as regras de clean().
+
+        Assertiva de Saída (Valor Retornado):
+            - Retorna None e garante self.pk preenchido após persistência.
+        """
+        self.full_clean()
+        super().save(*args, **kwargs)
+        assert self.pk is not None, "Categoria deve possuir PK após save()."
 
     def __str__(self) -> str:
-        """Retorna o nome legível da categoria."""
-        raise NotImplementedError("TODO: Implementar seguindo TDD")
+        """
+        Nome/Motivo: Representação textual legível da categoria.
+        Descrição: Retorna o nome da categoria para exibição no admin, formulários e logs.
+
+        Parâmetros:
+            self (Category): Instância da categoria.
+
+        Assertiva de Entrada:
+            - self.name é uma string não nula.
+
+        Assertiva de Saída (Valor Retornado):
+            - String contendo o nome da categoria.
+        """
+        assert self.name is not None, "Nome da categoria não pode ser None."
+        resultado = str(self.name)
+        assert isinstance(resultado, str), "Retorno de __str__ deve ser str."
+        return resultado
 
 
 class SystemConfiguration(models.Model):
     """Configuração global singleton com bounding box GPS e limiares."""
 
-    # --------------------------------------------------------------------------
-    # SPRINT 1 - PASSO 2 (Historieta 6): Modelo Singleton de Parametrização
-    # ORIENTAÇÃO TDD: Testar que apenas uma instância ativa pode existir e que
-    # min_lat < max_lat e min_lng < max_lng são validados.
-    # NOTAS DE IMPLEMENTAÇÃO: Campos min_lat, max_lat, min_lng, max_lng
-    # (FloatField) e limiares de confirmação/resolução (PositiveIntegerField).
-    # --------------------------------------------------------------------------
+    min_lat = models.FloatField(default=-16.05, verbose_name="Latitude mínima")
+    max_lat = models.FloatField(default=-15.50, verbose_name="Latitude máxima")
+    min_lng = models.FloatField(default=-48.28, verbose_name="Longitude mínima")
+    max_lng = models.FloatField(default=-47.30, verbose_name="Longitude máxima")
+    confirm_threshold = models.PositiveIntegerField(
+        default=3,
+        verbose_name="Limiar de confirmação",
+    )
+    resolve_threshold = models.PositiveIntegerField(
+        default=3,
+        verbose_name="Limiar de resolução",
+    )
+    is_active = models.BooleanField(default=True, verbose_name="Ativa")
 
     class Meta:
         verbose_name = "Configuração do Sistema"
         verbose_name_plural = "Configurações do Sistema"
 
+    @classmethod
+    def get_active(cls) -> "SystemConfiguration | None":
+        """
+        Nome/Motivo: Recuperar a configuração administrativa ativa do sistema.
+        Descrição: Consulta o banco por uma instância de SystemConfiguration marcada
+            como ativa para uso em validações geográficas e limiares.
+
+        Parâmetros:
+            cls (type[SystemConfiguration]): Classe do modelo de configuração.
+
+        Assertiva de Entrada:
+            - O banco de dados está acessível para leitura via Django ORM.
+
+        Assertiva de Saída (Valor Retornado):
+            - Instância ativa de SystemConfiguration ou None se não houver cadastro.
+        """
+        config = cls.objects.filter(is_active=True).first()
+        assert config is None or config.is_active, "Configuração retornada deve estar ativa."
+        return config
+
+    def clean(self) -> None:
+        """
+        Nome/Motivo: Validar invariantes de bounding box, limiares e unicidade ativa.
+        Descrição: Verifica limites globais WGS84, exige min_lat < max_lat e
+            min_lng < max_lng, exige limiares >= 1 e impede múltiplas instâncias ativas.
+
+        Parâmetros:
+            self (SystemConfiguration): Instância da configuração a validar.
+
+        Assertiva de Entrada:
+            - Coordenadas limítrofes e limiares estão preenchidos na instância.
+
+        Assertiva de Saída (Valor Retornado):
+            - Retorna None se todas as regras forem atendidas; caso contrário,
+              lança ValidationError ou AssertionError.
+        """
+        assert self.min_lat is not None and self.max_lat is not None, "Latitudes obrigatórias."
+        assert self.min_lng is not None and self.max_lng is not None, "Longitudes obrigatórias."
+        super().clean()
+
+        errors: dict[str, str] = {}
+
+        if not MIN_LATITUDE <= self.min_lat <= MAX_LATITUDE:
+            errors["min_lat"] = "A latitude mínima deve estar entre -90 e 90."
+        if not MIN_LATITUDE <= self.max_lat <= MAX_LATITUDE:
+            errors["max_lat"] = "A latitude máxima deve estar entre -90 e 90."
+        if self.min_lat >= self.max_lat:
+            errors["max_lat"] = "A latitude máxima deve ser maior que a latitude mínima."
+
+        if not MIN_LONGITUDE <= self.min_lng <= MAX_LONGITUDE:
+            errors["min_lng"] = "A longitude mínima deve estar entre -180 e 180."
+        if not MIN_LONGITUDE <= self.max_lng <= MAX_LONGITUDE:
+            errors["max_lng"] = "A longitude máxima deve ser maior que a longitude mínima."
+        if self.min_lng >= self.max_lng:
+            errors["max_lng"] = "A longitude máxima deve ser maior que a longitude mínima."
+
+        if self.confirm_threshold < 1:
+            errors["confirm_threshold"] = "O limiar de confirmação deve ser ao menos 1."
+        if self.resolve_threshold < 1:
+            errors["resolve_threshold"] = "O limiar de resolução deve ser ao menos 1."
+
+        if self.is_active:
+            other_active = SystemConfiguration.objects.filter(is_active=True).exclude(pk=self.pk)
+            if other_active.exists():
+                errors["is_active"] = "Já existe uma configuração ativa no sistema."
+
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """
+        Nome/Motivo: Garantir validação de singleton e limites antes de persistir.
+        Descrição: Executa self.full_clean() antes de salvar no banco de dados.
+
+        Parâmetros:
+            self (SystemConfiguration): Instância da configuração a persistir.
+            *args (Any): Argumentos posicionais repassados a Model.save().
+            **kwargs (Any): Argumentos nomeados repassados a Model.save().
+
+        Assertiva de Entrada:
+            - A instância satisfaz as regras estruturais e de unicidade de clean().
+
+        Assertiva de Saída (Valor Retornado):
+            - Retorna None com self.pk preenchido após persistência.
+        """
+        self.full_clean()
+        super().save(*args, **kwargs)
+        assert self.pk is not None, "SystemConfiguration deve possuir PK após save()."
+
     def __str__(self) -> str:
-        """Retorna descrição da configuração ativa."""
-        raise NotImplementedError("TODO: Implementar seguindo TDD")
+        """
+        Nome/Motivo: Descrição resumida da configuração do sistema.
+        Descrição: Apresenta estado ativo/inativo, limites de coordenadas e limiares.
+
+        Parâmetros:
+            self (SystemConfiguration): Instância da configuração.
+
+        Assertiva de Entrada:
+            - Os campos numéricos da configuração estão definidos.
+
+        Assertiva de Saída (Valor Retornado):
+            - String formatada descrevendo a configuração.
+        """
+        estado = "Ativa" if self.is_active else "Inativa"
+        resultado = (
+            f"Configuração ({estado}) | Lat [{self.min_lat}, {self.max_lat}] "
+            f"| Lng [{self.min_lng}, {self.max_lng}]"
+        )
+        assert isinstance(resultado, str) and len(resultado) > 0, "Descrição inválida."
+        return resultado
 
 
 class Incident(models.Model):
     """Registro de ocorrência urbana geolocalizada."""
 
-    # --------------------------------------------------------------------------
-    # SPRINT 1 - PASSO 3 (Historieta 1): Modelo Principal de Ocorrência
-    # ORIENTAÇÃO TDD: Testar criação com category FK, latitude, longitude,
-    # photo opcional (ImageField), description, status e reporter FK.
-    # NOTAS DE IMPLEMENTAÇÃO: Usar TextChoices para status (ABERTA, CONFIRMADA,
-    # RESOLVIDA), auto_now_add=True em created_at e validar coordenadas GPS.
-    # --------------------------------------------------------------------------
+    class Status(models.TextChoices):
+        """Estados possíveis no ciclo de vida de uma ocorrência."""
+
+        ABERTA = "ABERTA", "Aberta"
+        CONFIRMADA = "CONFIRMADA", "Confirmada"
+        RESOLVIDA = "RESOLVIDA", "Resolvida"
+
+    title = models.CharField(max_length=150, verbose_name="Título")
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.PROTECT,
+        related_name="incidents",
+        verbose_name="Categoria",
+    )
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reported_incidents",
+        verbose_name="Autor",
+    )
+    latitude = models.FloatField(verbose_name="Latitude")
+    longitude = models.FloatField(verbose_name="Longitude")
+    photo = models.ImageField(
+        upload_to="incidents/photos/",
+        blank=True,
+        null=True,
+        verbose_name="Foto",
+    )
+    description = models.TextField(blank=True, default="", verbose_name="Descrição")
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.ABERTA,
+        verbose_name="Status",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Criado em")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Atualizado em")
 
     class Meta:
         verbose_name = "Ocorrência"
         verbose_name_plural = "Ocorrências"
+        ordering = ["-created_at"]
+
+    def clean(self) -> None:
+        """
+        Nome/Motivo: Validar invariantes estruturais e limites geográficos da ocorrência.
+        Descrição: Verifica se título não é vazio, se a categoria está ativa, se o status
+            pertence a Status.values, se as coordenadas WGS84 são válidas e se estão
+            dentro do perímetro administrativo ativo em SystemConfiguration.
+
+        Parâmetros:
+            self (Incident): Instância da ocorrência a ser validada antes da persistência.
+
+        Assertiva de Entrada:
+            - self.latitude is not None and self.longitude is not None
+            - self.category_id is not None
+
+        Assertiva de Saída (Valor Retornado):
+            - Retorna None se todas as regras de domínio forem satisfeitas; caso contrário,
+              lança ValidationError ou AssertionError.
+        """
+        assert self.latitude is not None and self.longitude is not None, (
+            "Coordenadas geográficas são obrigatórias."
+        )
+        assert self.category_id is not None, "Categoria é obrigatória para validação."
+        super().clean()
+
+        errors: dict[str, str] = {}
+
+        normalized_title = (self.title or "").strip()
+        if not normalized_title:
+            errors["title"] = "O título da ocorrência é obrigatório."
+        else:
+            self.title = normalized_title
+
+        if not self.category.is_active:
+            errors["category"] = "Não é permitido registrar ocorrência em categoria inativa."
+
+        if self.status not in self.Status.values:
+            errors["status"] = "Status inválido para a ocorrência."
+
+        if not MIN_LATITUDE <= self.latitude <= MAX_LATITUDE:
+            errors["latitude"] = "A latitude deve estar entre -90 e 90."
+        if not MIN_LONGITUDE <= self.longitude <= MAX_LONGITUDE:
+            errors["longitude"] = "A longitude deve estar entre -180 e 180."
+
+        config = SystemConfiguration.get_active()
+        if config is not None and "latitude" not in errors and "longitude" not in errors:
+            if not config.min_lat <= self.latitude <= config.max_lat:
+                errors["latitude"] = f"Latitude fora da área permitida ({config.min_lat} a {config.max_lat})."
+            if not config.min_lng <= self.longitude <= config.max_lng:
+                errors["longitude"] = (
+                    f"Longitude fora da área permitida ({config.min_lng} a {config.max_lng})."
+                )
+
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """
+        Nome/Motivo: Impor validação de contrato antes da persistência da ocorrência.
+        Descrição: Executa self.full_clean() antes de salvar para bloquear criação ou
+            atualização com GPS fora do bounding box, categoria inativa ou status inválido.
+
+        Parâmetros:
+            self (Incident): Instância da ocorrência a persistir.
+            *args (Any): Argumentos posicionais repassados a Model.save().
+            **kwargs (Any): Argumentos nomeados repassados a Model.save().
+
+        Assertiva de Entrada:
+            - A instância possui campos obrigatórios preenchidos e válidos.
+
+        Assertiva de Saída (Valor Retornado):
+            - Retorna None e garante self.pk preenchido após persistência.
+        """
+        self.full_clean()
+        super().save(*args, **kwargs)
+        assert self.pk is not None, "Ocorrência deve possuir PK após save()."
 
     def __str__(self) -> str:
-        """Retorna resumo da ocorrência."""
-        raise NotImplementedError("TODO: Implementar seguindo TDD")
+        """
+        Nome/Motivo: Representação textual resumida da ocorrência.
+        Descrição: Retorna título, categoria e status para exibição no admin e logs.
+
+        Parâmetros:
+            self (Incident): Instância da ocorrência.
+
+        Assertiva de Entrada:
+            - self.title e self.status estão definidos.
+
+        Assertiva de Saída (Valor Retornado):
+            - String formatada com título e status da ocorrência.
+        """
+        assert self.title is not None, "Título da ocorrência não pode ser None."
+        resultado = f"{self.title} [{self.get_status_display()}]"
+        assert isinstance(resultado, str) and len(resultado) > 0, "Resumo inválido."
+        return resultado

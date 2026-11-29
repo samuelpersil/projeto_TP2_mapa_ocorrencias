@@ -43,6 +43,4 @@ def log_search_query(
     if not query_normalizada:
         return
 
-    SearchLog.objects.create(
-        user=user, query_text=query_normalizada, category_name=category_name
-    )
+    SearchLog.objects.create(user=user, query_text=query_normalizada, category_name=category_name)

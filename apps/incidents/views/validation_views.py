@@ -3,21 +3,23 @@
 Responsável pelo Módulo 3: Luan Vinicius do Nascimento Alves.
 """
 
-from django.http import HttpRequest, JsonResponse
-from django.views.decorators.http import require_POST
-from django.shortcuts import get_object_or_404
 from django.db import IntegrityError, transaction
+from django.http import HttpRequest, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.views.decorators.http import require_POST
 
 from apps.incidents.models import Incident, IncidentValidation, SystemConfiguration
 
 DEFAULT_CONFIRM_THRESHOLD = 3
 
+
 def get_confirm_threshold() -> int:
     """Le o limiar global de confirmacao"""
     # TODO(merge Modlo 1): ler SystemConfiguration.confirm_threshold direto,
-    #sem getattr com valor padrao
+    # sem getattr com valor padrao
     config = SystemConfiguration.objects.first()
-    return getattr(config, "confirm_threshold", DEFAULT_CONFIRM_THRESHOLD)#slk gripei
+    return getattr(config, "confirm_threshold", DEFAULT_CONFIRM_THRESHOLD)  # slk gripei
+
 
 @require_POST
 def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonResponse:
@@ -45,9 +47,7 @@ def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonRespons
     except IntegrityError:
         return JsonResponse({"error": "VOTO JA REGISTRADO"}, status=409)
 
-    total = incident.validations.filter(
-        vote_type=IncidentValidation.VoteType.CONFIRM
-    ).count()
+    total = incident.validations.filter(vote_type=IncidentValidation.VoteType.CONFIRM).count()
     if total >= get_confirm_threshold():
         incident.status = "CONFIRMADA"
         # TODO(merge Modulo 1): trocar por save(update_fields=["status"])

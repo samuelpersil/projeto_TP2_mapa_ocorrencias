@@ -106,9 +106,7 @@ def test_notification_ordering_is_newest_first() -> None:
     recente = Notification.objects.create(user=user, message="recente")
 
     agora = timezone.now()
-    Notification.objects.filter(pk=antiga.pk).update(
-        created_at=agora - timedelta(hours=2)
-    )
+    Notification.objects.filter(pk=antiga.pk).update(created_at=agora - timedelta(hours=2))
     Notification.objects.filter(pk=recente.pk).update(created_at=agora)
 
     assert list(Notification.objects.filter(user=user)) == [recente, antiga]

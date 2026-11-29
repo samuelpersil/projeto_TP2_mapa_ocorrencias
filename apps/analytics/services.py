@@ -78,8 +78,7 @@ def compute_incidents_by_category_and_region(
         }
 
     quadro["region"] = [
-        _region_label(lat, lng)
-        for lat, lng in zip(quadro["latitude"], quadro["longitude"], strict=True)
+        _region_label(lat, lng) for lat, lng in zip(quadro["latitude"], quadro["longitude"], strict=True)
     ]
     por_categoria = quadro.groupby("category").size()
     por_regiao = quadro.groupby("region").size()
@@ -122,10 +121,7 @@ def compute_temporal_evolution(
     quadro["created_at"] = _to_local_time(quadro["created_at"])
     serie = quadro.set_index("created_at").resample(freq).size()
 
-    return [
-        {"date": momento.strftime("%Y-%m-%d"), "total": int(total)}
-        for momento, total in serie.items()
-    ]
+    return [{"date": momento.strftime("%Y-%m-%d"), "total": int(total)} for momento, total in serie.items()]
 
 
 def compute_active_users_per_day(queryset: Any) -> list[dict[str, Any]]:
@@ -205,7 +201,5 @@ def generate_heatmap_coordinates(queryset: Any) -> list[list[float]]:
             float(lng),
             _INTENSIDADE_POR_STATUS.get(status, _INTENSIDADE_PADRAO),
         ]
-        for lat, lng, status in zip(
-            quadro["latitude"], quadro["longitude"], quadro["status"], strict=True
-        )
+        for lat, lng, status in zip(quadro["latitude"], quadro["longitude"], quadro["status"], strict=True)
     ]

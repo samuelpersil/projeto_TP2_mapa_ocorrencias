@@ -30,9 +30,7 @@ def _incidente(category: str, lat: float, lng: float) -> dict[str, Any]:
     return {"category": category, "latitude": lat, "longitude": lng}
 
 
-def _registro_de(
-    reporter_id: int | None, dia: str, hora_utc: int = 15
-) -> dict[str, Any]:
+def _registro_de(reporter_id: int | None, dia: str, hora_utc: int = 15) -> dict[str, Any]:
     """Monta uma ocorrência simulada com autor (None = registro anônimo)."""
     registro = _registro_em(dia, hora_utc)
     registro["reporter_id"] = reporter_id
@@ -184,9 +182,7 @@ def test_generate_heatmap_coordinates_status_ausente_ou_desconhecido() -> None:
 
 def test_generate_heatmap_coordinates_serializavel_e_queryset() -> None:
     """O retorno vira JSON e a entrada pode ser um QuerySet (objeto com .values())."""
-    queryset = FakeQuerySet(
-        [{"latitude": -15.7636, "longitude": -47.8703, "status": "ABERTA"}]
-    )
+    queryset = FakeQuerySet([{"latitude": -15.7636, "longitude": -47.8703, "status": "ABERTA"}])
 
     pontos = generate_heatmap_coordinates(queryset)
 
@@ -299,9 +295,7 @@ def test_compute_active_users_per_day_mesmo_usuario_conta_uma_vez() -> None:
         _registro_de(1, "2026-11-25"),
     ]
 
-    assert compute_active_users_per_day(dados) == [
-        {"date": "2026-11-25", "active_users": 1}
-    ]
+    assert compute_active_users_per_day(dados) == [{"date": "2026-11-25", "active_users": 1}]
 
 
 def test_compute_active_users_per_day_ignora_anonimos() -> None:
@@ -312,9 +306,7 @@ def test_compute_active_users_per_day_ignora_anonimos() -> None:
         _registro_de(None, "2026-11-26"),
     ]
 
-    assert compute_active_users_per_day(dados) == [
-        {"date": "2026-11-25", "active_users": 1}
-    ]
+    assert compute_active_users_per_day(dados) == [{"date": "2026-11-25", "active_users": 1}]
 
 
 def test_compute_active_users_per_day_ordem_cronologica() -> None:
@@ -333,9 +325,7 @@ def test_compute_active_users_per_day_usa_fuso_de_brasilia() -> None:
         _registro_de(2, "2026-11-25"),
     ]
 
-    assert compute_active_users_per_day(dados) == [
-        {"date": "2026-11-25", "active_users": 2}
-    ]
+    assert compute_active_users_per_day(dados) == [{"date": "2026-11-25", "active_users": 2}]
 
 
 def test_compute_active_users_per_day_serializavel_e_queryset() -> None:

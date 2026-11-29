@@ -45,11 +45,7 @@ class AreaSubscription(models.Model):
         verbose_name = "Inscrição em Área"
         verbose_name_plural = "Inscrições em Áreas"
         ordering = ["-created_at"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["user", "label"], name="unique_area_label_per_user"
-            )
-        ]
+        constraints = [models.UniqueConstraint(fields=["user", "label"], name="unique_area_label_per_user")]
 
     def clean(self) -> None:
         super().clean()
@@ -105,9 +101,7 @@ class SearchLog(models.Model):
     # category_name (CharField) e created_at (DateTimeField auto_now_add=True).
     # --------------------------------------------------------------------------
 
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
-    )
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
 
     category_name = models.CharField(max_length=100, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
