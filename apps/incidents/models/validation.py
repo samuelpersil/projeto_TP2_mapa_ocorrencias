@@ -8,21 +8,20 @@ from django.db import models
 
 
 class IncidentValidation(models.Model):
-    """Community validation vote ('Ainda está lá' or 'Já foi resolvido').
+    """Voto de validação comunitária ('Ainda está lá' ou 'Já foi resolvido').
 
-    Each authenticated user may cast exactly one vote per incident, enforced
-    by a ``UniqueConstraint`` on ``(incident, user)``.
+    Cada usuário autenticado pode manter um voto ativo por ocorrência, garantido
+    por uma ``UniqueConstraint`` em ``(incident, user)``.
 
     Attributes:
-        incident: The incident being validated.
-        user: The citizen casting the vote.
-        vote_type: Either ``CONFIRM`` ('Ainda está lá') or
-            ``RESOLVE`` ('Já foi resolvido').
-        created_at: Timestamp of vote creation.
+        incident: Ocorrência avaliada pelo voto.
+        user: Cidadão que registrou o voto.
+        vote_type: ``CONFIRM`` ('Ainda está lá') ou ``RESOLVE`` ('Já foi resolvido').
+        created_at: Data e hora de criação ou última atualização do voto.
     """
 
     class VoteType(models.TextChoices):
-        """Allowed vote types for community validation."""
+        """Tipos de voto permitidos para validação comunitária."""
 
         CONFIRM = "CONFIRM", "AINDA ESTA LA"
         RESOLVE = "RESOLVE", "JA FOI RESOLVIDO"
@@ -54,10 +53,10 @@ class IncidentValidation(models.Model):
         ]
 
     def __str__(self) -> str:
-        """Returns a human-readable summary of the validation vote.
+        """Retorna um resumo legível do voto de validação.
 
         Returns:
-            str: String combining the user, vote display, and incident ID.
-                Postcondition: non-empty string.
+            str: Texto combinando o usuário, o tipo de voto e o ID da ocorrência.
+                Postcondition: string não vazia.
         """
         return f"{self.user} - {self.get_vote_type_display()} (#{self.incident_id})"

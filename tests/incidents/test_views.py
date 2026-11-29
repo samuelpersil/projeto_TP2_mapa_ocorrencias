@@ -3,12 +3,17 @@
 Inclui testes Black-Box (Caixa Fechada) de HTTP e testes de estrutura GeoJSON.
 """
 
+from datetime import timedelta
+from pathlib import Path
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
-from apps.incidents.models import Category, Incident
+from apps.incidents.models import Category, Incident, IncidentValidation, SystemConfiguration
+from apps.notifications.models import IncidentSubscription
 
 User = get_user_model()
 
@@ -198,6 +203,102 @@ def test_create_incident_view_post_invalid(client: Client) -> None:
 
     assert resposta.status_code == 200
     assert "incidents/incident_form.html" in (t.name for t in resposta.templates)
+
+
+@pytest.mark.django_db
+def test_incidents_geojson_api_enriched_properties_authenticated(client: Client) -> None:
+    """Black-Box: /api/incidents/ inclui contadores, user_vote, is_subscribed e description."""
+    user = User.objects.create_user(username="cidadao_geo", password="senha_123")
+    category = Category.objects.create(name="Calçada")
+    incident = Incident.objects.create(
+        title="Calçada quebrada",
+        description="Piso solto na entrada",
+        category=category,
+        latitude=-15.79,
+        longitude=-47.88,
+    )
+    IncidentValidation.objects.create(
+        incident=incident,
+        user=user,
+        vote_type=IncidentValidation.VoteType.CONFIRM,
+    )
+    IncidentSubscription.objects.create(user=user, incident=incident)
+    client.force_login(user)
+
+    resposta = client.get("/api/incidents/")
+
+    assert resposta.status_code == 200
+    props = resposta.json()["features"][0]["properties"]
+    assert props["confirm_count"] == 1
+    assert props["resolve_count"] == 0
+    assert props["user_vote"] == "AINDA_ESTA_LA"
+    assert props["is_subscribed"] is True
+    assert props["description"] == "Piso solto na entrada"
+    assert props["created_at"]
+
+
+@pytest.mark.django_db
+def test_incidents_geojson_api_user_vote_none_after_cooldown_expires(client: Client) -> None:
+    """White-Box: user_vote volta a None no GeoJSON após expiração do cooldown."""
+    SystemConfiguration.objects.create(vote_cooldown_minutes=10, is_active=True)
+    user = User.objects.create_user(username="cidadao_cool", password="senha_123")
+    category = Category.objects.create(name="Drenagem")
+    incident = Incident.objects.create(title="Bueiro", category=category)
+    voto = IncidentValidation.objects.create(
+        incident=incident,
+        user=user,
+        vote_type=IncidentValidation.VoteType.RESOLVE,
+    )
+    IncidentValidation.objects.filter(pk=voto.pk).update(
+        created_at=timezone.now() - timedelta(minutes=15)
+    )
+    client.force_login(user)
+
+    resposta = client.get("/api/incidents/")
+
+    props = resposta.json()["features"][0]["properties"]
+    assert props["resolve_count"] == 1
+    assert props["user_vote"] is None
+
+
+@pytest.mark.django_db
+def test_navbar_shows_admin_link_only_for_staff_users(client: Client) -> None:
+    """Black-Box: usuário staff vê link /admin/ na navbar; usuário comum não vê."""
+    staff_user = User.objects.create_user(username="staff_unb", password="123", is_staff=True)
+    regular_user = User.objects.create_user(username="comum_unb", password="123", is_staff=False)
+
+    client.force_login(staff_user)
+    staff_html = client.get("/").content.decode("utf-8")
+    assert 'href="/admin/"' in staff_html
+    assert "Acessar Painel Administrativo" in staff_html
+
+    client.force_login(regular_user)
+    regular_html = client.get("/").content.decode("utf-8")
+    assert 'href="/admin/"' not in regular_html
+
+
+@pytest.mark.django_db
+def test_map_page_includes_markercluster_and_map_js(client: Client) -> None:
+    """Black-Box: página inicial do mapa carrega Leaflet.markercluster e map.js."""
+    html = client.get("/").content.decode("utf-8")
+    assert "leaflet.markercluster" in html
+    assert "js/map.js" in html
+
+
+def test_map_js_contains_cluster_and_popup_features() -> None:
+    """White-Box: static/js/map.js implementa clustering, clique suave, detalhes e inscrição."""
+    js_path = Path(__file__).resolve().parents[2] / "static" / "js" / "map.js"
+    js_content = js_path.read_text(encoding="utf-8")
+
+    for token in (
+        "markerClusterGroup",
+        "clusterclick",
+        "Mais detalhes",
+        "Acompanhar ocorrência",
+        "AINDA_ESTA_LA",
+        "JA_FOI_RESOLVIDO",
+    ):
+        assert token in js_content
 
 
 

@@ -19,22 +19,21 @@ from apps.notifications.models import SearchLog
 
 
 def analytics_dashboard_view(request: HttpRequest) -> HttpResponse:
-    """Renders the analytics dashboard with aggregated KPIs computed by Pandas.
+    """Renderiza o painel de estatísticas com KPIs agregados via Pandas.
 
-    Calls all five analytics pipeline functions from ``analytics.services`` and
-    passes their results to ``analytics/dashboard.html``. No authentication is
-    required so that administrators and educators can view statistics.
+    Executa os pipelines analíticos de ``analytics.services`` e envia os
+    resultados para ``analytics/dashboard.html``. Não exige autenticação para
+    permitir visualização por gestores e avaliadores.
 
     Args:
-        request (HttpRequest): Any HTTP GET request.
+        request (HttpRequest): Qualquer requisição HTTP GET.
 
     Returns:
-        HttpResponse: Rendered ``analytics/dashboard.html`` with context keys
-            ``stats`` (category/region breakdown), ``temporal`` (daily series),
-            ``active_users`` (daily unique reporters), ``top_queries`` (top-10
-            search terms), and ``heatmap_url`` (URL of the heatmap JSON API).
-            Postcondition: HTTP 200 and template ``analytics/dashboard.html``
-            is rendered.
+        HttpResponse: Página ``analytics/dashboard.html`` renderizada com as
+            chaves de contexto ``stats``, ``temporal``, ``active_users``,
+            ``top_queries`` e ``heatmap_url``.
+            Postcondition: HTTP 200 e template ``analytics/dashboard.html``
+            renderizado.
     """
     incidents_qs = Incident.objects.select_related("category").all()
     search_qs = SearchLog.objects.all()
@@ -58,19 +57,19 @@ def analytics_dashboard_view(request: HttpRequest) -> HttpResponse:
 
 
 def heatmap_data_api(request: HttpRequest) -> JsonResponse:
-    """Returns heatmap coordinate triplets as JSON for Leaflet.heat rendering.
+    """Retorna triplas de coordenadas do mapa de calor em JSON para o Leaflet.heat.
 
-    Accepts optional query parameters ``category`` (str) and ``status`` (str)
-    to pre-filter incidents before generating the heatmap coordinates.
+    Aceita os parâmetros opcionais ``category`` (str) e ``status`` (str) para
+    pré-filtrar ocorrências antes de gerar os pontos de intensidade.
 
     Args:
-        request (HttpRequest): HTTP GET request with optional query parameters
-            ``category`` (str) and ``status`` (str).
+        request (HttpRequest): Requisição HTTP GET com parâmetros opcionais
+            ``category`` (str) e ``status`` (str).
 
     Returns:
-        JsonResponse: ``{"points": [[lat, lng, intensity], ...]}`` where each
-            triplet is a list of three ``float`` values.
-            Postcondition: ``"points"`` key is always present in the response.
+        JsonResponse: ``{"points": [[lat, lng, intensity], ...]}`` em que cada
+            tripla contém três valores ``float``.
+            Postcondition: a chave ``"points"`` está sempre presente na resposta.
     """
     qs = Incident.objects.all()
 

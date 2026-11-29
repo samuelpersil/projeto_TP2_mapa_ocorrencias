@@ -1,5 +1,6 @@
 """Testes unitários e de integração para validação comunitária."""
 
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
@@ -7,8 +8,9 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
-from apps.incidents.models import Category, Incident, IncidentValidation
+from apps.incidents.models import Category, Incident, IncidentValidation, SystemConfiguration
 
 User = get_user_model()
 VIEWS = "apps.incidents.views.validation_views"
@@ -156,3 +158,61 @@ def test_confirm_below_threshold_keeps_status(client, incident):
     assert resposta.status_code == 200
     assert resposta.json()["confirmacoes"] == 1
     assert incident.status == "ABERTA"
+
+
+@pytest.mark.django_db
+def test_vote_cooldown_blocks_within_window(client: Client) -> None:
+    """White-Box: voto repetido dentro do período de cooldown retorna 409 com tempo restante."""
+    SystemConfiguration.objects.create(vote_cooldown_minutes=30, is_active=True)
+    user = User.objects.create_user(username="cooldown_user1", password="q1w2e3")
+    category = Category.objects.create(name="Buraco")
+    incident = Incident.objects.create(title="Buraco", category=category)
+    client.force_login(user)
+
+    url = reverse("incidents:confirm_incident", args=[incident.id])
+    first = client.post(url)
+    assert first.status_code == 200
+    assert first.json()["user_vote"] == "AINDA_ESTA_LA"
+
+    second = client.post(url)
+    assert second.status_code == 409
+    data = second.json()
+    assert data["user_vote"] == "AINDA_ESTA_LA"
+    assert data["cooldown_remaining_minutes"] >= 1
+    assert data["confirm_count"] == 1
+    assert data["resolve_count"] == 0
+
+
+@pytest.mark.django_db
+def test_vote_cooldown_allows_renewed_vote_after_expiry(client: Client) -> None:
+    """White-Box: após expirar o cooldown, usuário pode renovar/alterar voto e disparar transição."""
+    SystemConfiguration.objects.create(
+        confirm_threshold=2,
+        resolve_threshold=1,
+        vote_cooldown_minutes=15,
+        is_active=True,
+    )
+    user = User.objects.create_user(username="cooldown_user2", password="q1w2e3")
+    category = Category.objects.create(name="Iluminação")
+    incident = Incident.objects.create(title="Poste apagado", category=category)
+    client.force_login(user)
+
+    confirm_url = reverse("incidents:confirm_incident", args=[incident.id])
+    resolve_url = reverse("incidents:resolve_incident", args=[incident.id])
+
+    assert client.post(confirm_url).status_code == 200
+    voto = IncidentValidation.objects.get(incident=incident, user=user)
+    IncidentValidation.objects.filter(pk=voto.pk).update(
+        created_at=timezone.now() - timedelta(minutes=20)
+    )
+
+    resp = client.post(resolve_url)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["user_vote"] == "JA_FOI_RESOLVIDO"
+    assert data["confirm_count"] == 0
+    assert data["resolve_count"] == 1
+    assert data["status"] == Incident.Status.RESOLVIDA
+
+    incident.refresh_from_db()
+    assert incident.status == Incident.Status.RESOLVIDA

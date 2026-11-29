@@ -6,7 +6,7 @@ Responsável pelo Módulo 4: Renato Gabriel Lima da Silva.
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError
 from django.http import HttpRequest, HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from apps.incidents.models import Incident
@@ -15,24 +15,24 @@ from apps.notifications.models import AreaSubscription, IncidentSubscription, No
 
 @login_required
 def inbox_view(request: HttpRequest) -> HttpResponse:
-    """Displays the authenticated user's notification inbox.
+    """Exibe a caixa de entrada de notificações do usuário autenticado.
 
-    Retrieves all ``Notification`` objects for ``request.user``, ordered newest
-    first, and renders them in ``notifications/inbox.html``.
+    Recupera todas as instâncias de ``Notification`` de ``request.user``,
+    ordenadas da mais recente para a mais antiga, marca as não lidas como lidas
+    e renderiza ``notifications/inbox.html``.
 
     Args:
-        request (HttpRequest): Authenticated HTTP GET request.
+        request (HttpRequest): Requisição HTTP GET autenticada.
             Precondition: ``request.user.is_authenticated``.
 
     Returns:
-        HttpResponse: Rendered inbox page (HTTP 200).
-            Postcondition: Template ``notifications/inbox.html`` is rendered with
-            context key ``notifications`` containing the user's notifications.
+        HttpResponse: Página da caixa de entrada renderizada (HTTP 200).
+            Postcondition: O template ``notifications/inbox.html`` é renderizado
+            com a chave de contexto ``notifications``.
     """
     assert request.user.is_authenticated, "Usuário deve estar autenticado."
 
     notificacoes = Notification.objects.filter(user=request.user).order_by("-created_at")
-    # Mark all as read
     notificacoes.filter(is_read=False).update(is_read=True)
     return render(
         request,
@@ -43,23 +43,29 @@ def inbox_view(request: HttpRequest) -> HttpResponse:
 
 @login_required
 @require_POST
-def subscribe_incident_view(request: HttpRequest, incident_id: int) -> JsonResponse:
-    """Toggles subscription (follow/unfollow) for a specific incident.
+def subscribe_incident_view(
+    request: HttpRequest,
+    incident_id: int,
+) -> HttpResponse:
+    """Alterna a inscrição (seguir/deixar de seguir) em uma ocorrência específica.
 
-    If the user is not yet subscribed, creates an ``IncidentSubscription``.
-    If already subscribed, removes it. Returns the new subscription state.
+    Se o usuário ainda não estiver inscrito, cria um ``IncidentSubscription``.
+    Caso já esteja inscrito, remove a inscrição. Retorna JSON para requisições
+    AJAX (``Accept: application/json`` ou ``X-Requested-With: XMLHttpRequest``)
+    ou redireciona para requisições de formulário HTML padrão.
 
     Args:
-        request (HttpRequest): Authenticated HTTP POST request.
+        request (HttpRequest): Requisição HTTP POST autenticada.
             Precondition: ``request.user.is_authenticated``.
-        incident_id (int): Primary key of the ``Incident`` to follow/unfollow.
-            Precondition: ``incident_id > 0`` and incident must exist.
+        incident_id (int): Chave primária da ``Incident`` a acompanhar.
+            Precondition: ``incident_id > 0`` e a ocorrência deve existir.
 
     Returns:
-        JsonResponse: JSON object ``{"subscribed": <bool>}`` reflecting the new
-            state (HTTP 200).
-            Postcondition: Exactly one ``IncidentSubscription`` exists or none
-            for the ``(user, incident)`` pair after the call.
+        HttpResponse: ``JsonResponse`` com ``{"subscribed": <bool>}`` (HTTP 201
+            ao inscrever ou HTTP 200 ao desinscrever) para requisições AJAX, ou
+            ``HttpResponseRedirect`` para formulários HTML padrão.
+            Postcondition: Existe exatamente uma ou nenhuma ``IncidentSubscription``
+            para o par ``(user, incident)`` após a chamada.
     """
     assert request.user.is_authenticated, "Usuário deve estar autenticado."
     assert incident_id > 0, "incident_id deve ser positivo."
@@ -72,10 +78,21 @@ def subscribe_incident_view(request: HttpRequest, incident_id: int) -> JsonRespo
         )
         if not created:
             sub.delete()
-            return JsonResponse({"subscribed": False})
-        return JsonResponse({"subscribed": True})
+            subscribed = False
+        else:
+            subscribed = True
     except IntegrityError:
-        return JsonResponse({"subscribed": True})
+        subscribed = True
+
+    is_ajax = (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in request.headers.get("Accept", "")
+    )
+    if is_ajax:
+        status_code = 201 if subscribed else 200
+        return JsonResponse({"subscribed": subscribed}, status=status_code)
+
+    return redirect(request.META.get("HTTP_REFERER") or "incidents:map")
 
 
 def _validate_area_params(
@@ -84,16 +101,21 @@ def _validate_area_params(
     center_lng: float,
     radius_km: float,
 ) -> str:
-    """Validates area subscription parameters and returns an error message or empty string.
+    """Valida parâmetros de inscrição em área e retorna mensagem de erro ou string vazia.
 
     Args:
-        label (str): Non-empty area label. Precondition: ``isinstance(label, str)``.
-        center_lat (float): Latitude of area centre. Precondition: ``-90 <= center_lat <= 90``.
-        center_lng (float): Longitude of area centre. Precondition: ``-180 <= center_lng <= 180``.
-        radius_km (float): Coverage radius in kilometres. Precondition: ``radius_km > 0``.
+        label (str): Rótulo não vazio da área monitorada.
+            Precondition: ``isinstance(label, str)``.
+        center_lat (float): Latitude do centro da área.
+            Precondition: ``-90 <= center_lat <= 90``.
+        center_lng (float): Longitude do centro da área.
+            Precondition: ``-180 <= center_lng <= 180``.
+        radius_km (float): Raio de cobertura em quilômetros.
+            Precondition: ``radius_km > 0``.
 
     Returns:
-        str: Empty string when all parameters are valid; human-readable error message otherwise.
+        str: String vazia quando todos os parâmetros são válidos; mensagem de
+            erro legível caso contrário.
     """
     if not label:
         return "O campo label é obrigatório."
@@ -109,23 +131,23 @@ def _validate_area_params(
 @login_required
 @require_POST
 def subscribe_area_view(request: HttpRequest) -> JsonResponse:
-    """Creates a geographic area subscription for the authenticated user.
+    """Cria uma inscrição de monitoramento geográfico para o usuário autenticado.
 
-    Expects POST body fields ``center_lat``, ``center_lng``, ``radius_km``,
-    and ``label``. Validates that coordinates and radius are within legal
-    bounds before persisting.
+    Espera os campos POST ``center_lat``, ``center_lng``, ``radius_km`` e
+    ``label``. Valida limites geográficos e raio positivo antes de persistir.
 
     Args:
-        request (HttpRequest): Authenticated HTTP POST request with form fields:
+        request (HttpRequest): Requisição HTTP POST autenticada com os campos:
             ``center_lat`` (float), ``center_lng`` (float),
-            ``radius_km`` (float > 0), ``label`` (str, non-empty).
+            ``radius_km`` (float > 0) e ``label`` (str, não vazio).
             Precondition: ``request.user.is_authenticated``.
 
     Returns:
-        JsonResponse: ``{"id": <int>, "label": <str>}`` on success (HTTP 201),
-            or ``{"error": <str>}`` on validation failure (HTTP 400).
-            Postcondition: A new ``AreaSubscription`` record is persisted on
-            success.
+        JsonResponse: ``{"id": <int>, "label": <str>}`` em sucesso (HTTP 201),
+            ou ``{"error": <str>}`` em falha de validação (HTTP 400) ou rótulo
+            duplicado (HTTP 409).
+            Postcondition: Um novo registro ``AreaSubscription`` é persistido em
+            caso de sucesso.
     """
     assert request.user.is_authenticated, "Usuário deve estar autenticado."
 

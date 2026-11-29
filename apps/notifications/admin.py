@@ -10,7 +10,7 @@ from apps.notifications.models import AreaSubscription, IncidentSubscription, No
 
 @admin.register(IncidentSubscription)
 class IncidentSubscriptionAdmin(admin.ModelAdmin):
-    """Admin configuration for incident follow subscriptions."""
+    """Configuração administrativa para inscrições de acompanhamento de ocorrências."""
 
     list_display = ("user", "incident", "created_at")
     list_filter = ("created_at",)
@@ -20,7 +20,7 @@ class IncidentSubscriptionAdmin(admin.ModelAdmin):
 
 @admin.register(AreaSubscription)
 class AreaSubscriptionAdmin(admin.ModelAdmin):
-    """Admin configuration for geographic area subscriptions."""
+    """Configuração administrativa para inscrições em áreas geográficas."""
 
     list_display = ("user", "label", "center_lat", "center_lng", "radius_km", "created_at")
     list_filter = ("created_at",)
@@ -30,7 +30,7 @@ class AreaSubscriptionAdmin(admin.ModelAdmin):
 
 @admin.register(Notification)
 class NotificationAdmin(admin.ModelAdmin):
-    """Admin configuration for user inbox notifications."""
+    """Configuração administrativa para notificações na caixa de entrada."""
 
     list_display = ("user", "is_read", "created_at", "message_preview")
     list_filter = ("is_read", "created_at")
@@ -39,20 +39,25 @@ class NotificationAdmin(admin.ModelAdmin):
 
     @admin.display(description="Mensagem (prévia)")
     def message_preview(self, obj: Notification) -> str:
-        """Returns the first 60 characters of the notification message.
+        """Retorna os primeiros 60 caracteres da mensagem da notificação.
 
         Args:
-            obj (Notification): The notification instance.
+            obj (Notification): Instância da notificação exibida.
+                Precondition: ``obj is not None``.
 
         Returns:
-            str: Truncated message string.
+            str: Prévia truncada da mensagem.
+                Postcondition: ``len(result) <= 60``.
         """
-        return obj.message[:60]
+        assert obj is not None, "Notification não pode ser None."
+        preview = obj.message[:60]
+        assert len(preview) <= 60, "Prévia deve ter no máximo 60 caracteres."
+        return preview
 
 
 @admin.register(SearchLog)
 class SearchLogAdmin(admin.ModelAdmin):
-    """Admin configuration for user search logs."""
+    """Configuração administrativa para registros de busca."""
 
     list_display = ("user", "query_text", "category_name", "created_at")
     list_filter = ("created_at",)

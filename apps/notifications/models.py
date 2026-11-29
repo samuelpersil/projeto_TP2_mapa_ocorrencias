@@ -41,11 +41,11 @@ class IncidentSubscription(models.Model):
         ]
 
     def __str__(self) -> str:
-        """Returns a human-readable description of the subscription.
+        """Retorna uma descrição legível da inscrição.
 
         Returns:
-            str: String identifying the user and incident being followed.
-                Postcondition: result is a non-empty string.
+            str: Texto identificando o usuário e a ocorrência acompanhada.
+                Postcondition: o resultado é uma string não vazia.
         """
         result = f"{self.user} segue ocorrência #{self.incident_id}"
         assert isinstance(result, str) and len(result) > 0, "Descrição inválida."

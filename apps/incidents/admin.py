@@ -30,21 +30,22 @@ class SystemConfigurationAdmin(admin.ModelAdmin):
         "bounding_box_summary",
         "confirm_threshold",
         "resolve_threshold",
+        "vote_cooldown_minutes",
         "is_active",
     )
     list_filter = ("is_active",)
 
     @admin.display(description="Bounding Box (Lat / Lng)")
     def bounding_box_summary(self, obj: SystemConfiguration) -> str:
-        """Formats the geographic bounds for the Admin list display.
+        """Formata os limites geográficos para exibição na listagem do Admin.
 
         Args:
-            obj (SystemConfiguration): The configuration row being displayed.
+            obj (SystemConfiguration): Registro de configuração exibido.
                 Precondition: ``isinstance(obj, SystemConfiguration)``.
 
         Returns:
-            str: Formatted string with latitude and longitude intervals.
-                Postcondition: Non-empty string.
+            str: Texto formatado com os intervalos de latitude e longitude.
+                Postcondition: String não vazia.
         """
         assert isinstance(obj, SystemConfiguration), "Objeto deve ser SystemConfiguration."
         summary = f"Lat [{obj.min_lat}, {obj.max_lat}] | Lng [{obj.min_lng}, {obj.max_lng}]"
@@ -77,16 +78,16 @@ class IncidentAdmin(admin.ModelAdmin):
         request: HttpRequest,
         queryset: QuerySet[Incident],
     ) -> None:
-        """Bulk-confirms selected incidents in the Admin.
+        """Marca em lote as ocorrências selecionadas no Admin como confirmadas.
 
         Args:
-            request (HttpRequest): HTTP request from the administrator.
+            request (HttpRequest): Requisição HTTP do administrador.
                 Precondition: ``request is not None``.
-            queryset (QuerySet[Incident]): Selected incidents in the list view.
+            queryset (QuerySet[Incident]): Ocorrências selecionadas na listagem.
                 Precondition: ``queryset is not None``.
 
         Returns:
-            None: Updates the selected records and shows a success message.
+            None: Atualiza os registros selecionados e exibe mensagem de sucesso.
         """
         assert queryset is not None, "QuerySet não pode ser None."
         updated = queryset.update(status=Incident.Status.CONFIRMADA)
@@ -98,16 +99,16 @@ class IncidentAdmin(admin.ModelAdmin):
         request: HttpRequest,
         queryset: QuerySet[Incident],
     ) -> None:
-        """Bulk-resolves selected incidents in the Admin.
+        """Marca em lote as ocorrências selecionadas no Admin como resolvidas.
 
         Args:
-            request (HttpRequest): HTTP request from the administrator.
+            request (HttpRequest): Requisição HTTP do administrador.
                 Precondition: ``request is not None``.
-            queryset (QuerySet[Incident]): Selected incidents in the list view.
+            queryset (QuerySet[Incident]): Ocorrências selecionadas na listagem.
                 Precondition: ``queryset is not None``.
 
         Returns:
-            None: Updates the selected records and shows a success message.
+            None: Atualiza os registros selecionados e exibe mensagem de sucesso.
         """
         assert queryset is not None, "QuerySet não pode ser None."
         updated = queryset.update(status=Incident.Status.RESOLVIDA)
@@ -118,19 +119,19 @@ class IncidentAdmin(admin.ModelAdmin):
         request: HttpRequest,
         extra_context: dict[str, Any] | None = None,
     ) -> HttpResponse:
-        """Injects a quantitative status summary into the Admin list view context.
+        """Injeta um resumo quantitativo por status no contexto da listagem do Admin.
 
-        Calculates open, confirmed, and resolved counts and passes them in
-        ``extra_context`` for display in the administrative list view.
+        Calcula as contagens de ocorrências abertas, confirmadas e resolvidas
+        e as repassa em ``extra_context`` para exibição no painel administrativo.
 
         Args:
-            request (HttpRequest): HTTP request from the administrator.
+            request (HttpRequest): Requisição HTTP do administrador.
                 Precondition: ``request is not None``.
-            extra_context (dict[str, Any] | None): Optional extra template context.
-                Defaults to ``None``.
+            extra_context (dict[str, Any] | None): Contexto extra opcional do
+                template. Padrão ``None``.
 
         Returns:
-            HttpResponse: Response from ``super().changelist_view()``.
+            HttpResponse: Resposta de ``super().changelist_view()``.
                 Postcondition: ``response is not None``.
         """
         assert request is not None, "HttpRequest é obrigatório."
