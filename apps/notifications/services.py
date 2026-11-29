@@ -67,10 +67,7 @@ def notify_incident_status_change(incident: Any, new_status: str) -> int:
 
     subscriptions = IncidentSubscription.objects.filter(incident=incident).select_related("user")
     mensagem = f"A ocorrência '{incident.title}' mudou para o status: {new_status}."
-    notificacoes = [
-        Notification(user=sub.user, message=mensagem)
-        for sub in subscriptions
-    ]
+    notificacoes = [Notification(user=sub.user, message=mensagem) for sub in subscriptions]
     Notification.objects.bulk_create(notificacoes)
     created = len(notificacoes)
     assert created >= 0, "Número de notificações criadas deve ser não-negativo."
@@ -106,9 +103,7 @@ def notify_area_subscribers(incident: Any) -> int:
     area_subs = AreaSubscription.objects.select_related("user").all()
     notificacoes = []
     for sub in area_subs:
-        distancia = _haversine_km(
-            sub.center_lat, sub.center_lng, incident.latitude, incident.longitude
-        )
+        distancia = _haversine_km(sub.center_lat, sub.center_lng, incident.latitude, incident.longitude)
         if distancia <= sub.radius_km:
             mensagem = (
                 f"Nova ocorrência '{incident.title}' registrada na sua área monitorada "
