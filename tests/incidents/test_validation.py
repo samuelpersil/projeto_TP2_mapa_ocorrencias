@@ -129,3 +129,18 @@ def test_confirm_blocks_duplicate_vote(client):
     assert client.post(url).status_code == 200
     assert client.post(url).status_code == 409
     assert IncidentValidation.objects.filter(incident=incident, user=user).count() == 1
+
+@pytest.mark.django_db
+def test_confirm_below_threshold_keeps_status(client, incident):
+    """Com menos confirmacoes que o limiar, o status continua ABERTA."""
+    user = User.objects.create_user(username="1usuario", password="q1w2e3")
+    client.force_login(user)
+    url = reverse("incidents:confirm_incident", args=[incident.id])
+
+    with patch(f"{VIEWS}.get_object_or_404", return_value=incident), \
+        patch(f"{VIEWS}.get_confirm_threshold", return_value=2):
+        resposta = client.post(url)
+
+    assert resposta.status_code == 200
+    assert resposta.json()["confirmacoes"] == 1
+    assert incident.status == "ABERTURA"
