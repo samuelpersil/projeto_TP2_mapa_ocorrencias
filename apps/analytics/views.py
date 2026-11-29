@@ -14,6 +14,7 @@ from apps.analytics.services import (
     generate_heatmap_coordinates,
 )
 from apps.incidents.models import Incident
+from apps.incidents.views.utils import apply_incident_filters
 from apps.notifications.models import SearchLog
 
 
@@ -75,10 +76,7 @@ def heatmap_data_api(request: HttpRequest) -> JsonResponse:
 
     category_filter = request.GET.get("category", "").strip()
     status_filter = request.GET.get("status", "").strip()
-    if category_filter:
-        qs = qs.filter(category__name__iexact=category_filter)
-    if status_filter:
-        qs = qs.filter(status__iexact=status_filter)
+    qs = apply_incident_filters(qs, category_filter, status_filter)
 
     points = generate_heatmap_coordinates(qs)
     assert isinstance(points, list), "points deve ser uma lista."

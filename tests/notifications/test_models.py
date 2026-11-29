@@ -135,6 +135,7 @@ def test_notification_str_is_truncated_summary() -> None:
     assert str(notificacao) == f"Notificação para ana: {'x' * 40}"
 
 
+@pytest.mark.django_db
 def test_search_log_model() -> None:
     """Valida criação de registros de busca no SearchLog."""
 
