@@ -118,15 +118,24 @@ def compute_temporal_evolution(
 
 
 def compute_active_users_per_day(queryset: Any) -> list[dict[str, Any]]:
-    """Calcula a quantidade de usuários ativos únicos por dia."""
-    # --------------------------------------------------------------------------
-    # SPRINT 3 - PASSO 3 (Historieta 5): Usuários Ativos por Dia
-    # ORIENTAÇÃO TDD: Testar que múltiplos registros do mesmo usuário no mesmo
-    # dia são contabilizados apenas uma vez (nunique).
-    # NOTAS DE IMPLEMENTAÇÃO: Agrupar DataFrame por data e aplicar nunique()
-    # na coluna reporter_id.
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+    """Calcula a quantidade de usuários ativos únicos por dia.
+
+    Registros anônimos (sem reporter_id) são ignorados, e dias sem nenhum
+    usuário ativo não aparecem na lista.
+    """
+    quadro = _to_dataframe(queryset, ["created_at", "reporter_id"])
+    quadro = quadro.dropna(subset=["reporter_id"])
+    if quadro.empty:
+        return []
+
+    momentos = pd.to_datetime(quadro["created_at"], utc=True).dt.tz_convert(
+        settings.TIME_ZONE
+    )
+    quadro["dia"] = momentos.dt.strftime("%Y-%m-%d")
+    por_dia = quadro.groupby("dia")["reporter_id"].nunique()
+
+    # Datas no formato AAAA-MM-DD ordenam em ordem cronológica como texto.
+    return [{"date": dia, "active_users": int(qtd)} for dia, qtd in por_dia.items()]
 
 
 def compute_top_search_queries(
