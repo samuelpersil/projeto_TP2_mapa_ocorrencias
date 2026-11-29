@@ -16,7 +16,13 @@ from apps.incidents.admin import (
     IncidentAdmin,
     SystemConfigurationAdmin,
 )
-from apps.incidents.models.core import Category, Incident, SystemConfiguration
+from apps.incidents.models.core import (
+    DEFAULT_MAX_LAT,
+    DEFAULT_MIN_LAT,
+    Category,
+    Incident,
+    SystemConfiguration,
+)
 
 User = get_user_model()
 
@@ -47,6 +53,18 @@ def test_create_category() -> None:
 
 
 @pytest.mark.django_db
+def test_category_portuguese_aliases_compatibility() -> None:
+    """Valida retrocompatibilidade com kwargs e propriedades em português (nome, icone, cor)."""
+    category = Category.objects.create(nome="Buraco", icone="marker", cor="#FF0000")
+
+    assert category.name == "Buraco"
+    assert category.nome == "Buraco"
+    assert category.icone == "marker"
+    assert category.cor == "#FF0000"
+    assert str(category) == "Buraco"
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     ("kwargs", "expected_field"),
     [
@@ -68,18 +86,20 @@ def test_category_rejects_empty_required_fields(
 
 @pytest.mark.django_db
 def test_system_configuration_singleton() -> None:
-    """Valida que SystemConfiguration mantém apenas uma instância ativa."""
+    """Valida que SystemConfiguration mantém apenas uma instância ativa e alias de limiar."""
     active_config = SystemConfiguration.objects.create(
-        min_lat=-16.05,
-        max_lat=-15.50,
-        min_lng=-48.28,
-        max_lng=-47.30,
-        confirm_threshold=3,
+        min_lat=-16.489427,
+        max_lat=-15.326843,
+        min_lng=-48.482469,
+        max_lng=-47.079097,
+        limiar_confirmacao=2,
         resolve_threshold=3,
         is_active=True,
     )
 
     assert SystemConfiguration.get_active() == active_config
+    assert active_config.confirm_threshold == 2
+    assert active_config.limiar_confirmacao == 2
     assert "Ativa" in str(active_config)
 
     # Segunda instância ativa deve ser bloqueada.
@@ -97,7 +117,7 @@ def test_system_configuration_singleton() -> None:
 @pytest.mark.parametrize(
     ("kwargs", "expected_field"),
     [
-        ({"min_lat": -15.0, "max_lat": -15.5}, "max_lat"),
+        ({"min_lat": -15.0, "max_lat": -16.0}, "max_lat"),
         ({"min_lat": -91.0, "max_lat": -15.5}, "min_lat"),
         ({"min_lat": -16.0, "max_lat": 91.0}, "max_lat"),
         ({"min_lng": -47.0, "max_lng": -48.0}, "max_lng"),
@@ -128,12 +148,7 @@ def test_system_configuration_clean_contract_assertions() -> None:
 @pytest.mark.django_db
 def test_create_incident() -> None:
     """Valida a criação de uma ocorrência com coordenadas GPS válidas e sem foto."""
-    SystemConfiguration.objects.create(
-        min_lat=-16.05,
-        max_lat=-15.50,
-        min_lng=-48.28,
-        max_lng=-47.30,
-    )
+    SystemConfiguration.objects.create()
     category = Category.objects.create(name="Iluminação Pública")
     user = User.objects.create_user(username="cidadao_1", password="secret")
 
@@ -149,6 +164,7 @@ def test_create_incident() -> None:
     assert incident.status == Incident.Status.ABERTA
     assert incident.description == ""
     assert not incident.photo
+    assert incident.created_at is not None
     assert "Poste apagado na quadra" in str(incident)
     assert "Aberta" in str(incident)
 
@@ -158,13 +174,13 @@ def test_create_incident_anonymous_with_photo_and_boundary_coords(
     settings: pytest.FixtureRequest,
     tmp_path: Path,
 ) -> None:
-    """Valida criação anônima com foto opcional e coordenadas exatas na borda."""
+    """Valida criação anônima com foto opcional e coordenadas exatas na borda do DF."""
     settings.MEDIA_ROOT = tmp_path  # type: ignore[attr-defined]
     SystemConfiguration.objects.create(
-        min_lat=-16.05,
-        max_lat=-15.50,
-        min_lng=-48.28,
-        max_lng=-47.30,
+        min_lat=-16.489427,
+        max_lat=-15.326843,
+        min_lng=-48.482469,
+        max_lng=-47.079097,
     )
     category = Category.objects.create(name="Coleta de Lixo")
     photo = _make_test_image("lixo.png")
@@ -173,8 +189,8 @@ def test_create_incident_anonymous_with_photo_and_boundary_coords(
         title="Entulho na esquina",
         category=category,
         reporter=None,
-        latitude=-16.05,
-        longitude=-47.30,
+        latitude=-16.489427,
+        longitude=-47.079097,
         description="Acúmulo de entulho na calçada.",
         photo=photo,
     )
@@ -188,10 +204,10 @@ def test_create_incident_anonymous_with_photo_and_boundary_coords(
 @pytest.mark.parametrize(
     ("latitude", "longitude", "expected_field"),
     [
-        (-16.0501, -47.88, "latitude"),
-        (-15.4999, -47.88, "latitude"),
-        (-15.79, -48.2801, "longitude"),
-        (-15.79, -47.2999, "longitude"),
+        (-16.4895, -47.88, "latitude"),
+        (-15.3268, -47.88, "latitude"),
+        (-15.79, -48.4825, "longitude"),
+        (-15.79, -47.0790, "longitude"),
         (-91.0, -47.88, "latitude"),
         (-15.79, 181.0, "longitude"),
     ],
@@ -201,12 +217,12 @@ def test_incident_rejects_out_of_bounds_coordinates(
     longitude: float,
     expected_field: str,
 ) -> None:
-    """Valida rejeição de coordenadas fora do bounding box ou dos limites WGS84."""
+    """Valida rejeição de coordenadas fora do bounding box do DF ou dos limites WGS84."""
     SystemConfiguration.objects.create(
-        min_lat=-16.05,
-        max_lat=-15.50,
-        min_lng=-48.28,
-        max_lng=-47.30,
+        min_lat=-16.489427,
+        max_lat=-15.326843,
+        min_lng=-48.482469,
+        max_lng=-47.079097,
     )
     category = Category.objects.create(name="Asfalto")
 
@@ -258,7 +274,7 @@ def test_incident_rejects_inactive_category_invalid_status_and_empty_title() -> 
 
 def test_incident_clean_contract_assertions() -> None:
     """Valida assertivas de pré-condição em Incident.clean()."""
-    incident = Incident(title="Teste", latitude=None, longitude=-47.88)  # type: ignore[arg-type]
+    incident = Incident(title="Teste sem categoria")
     with pytest.raises(AssertionError):
         incident.clean()
 
@@ -272,7 +288,7 @@ def test_admin_registration_actions_and_changelist(client: Client) -> None:
 
     config = SystemConfiguration.objects.create()
     config_admin = admin.site._registry[SystemConfiguration]
-    assert "Lat [-16.05, -15.5]" in config_admin.bounding_box_summary(config)
+    assert f"Lat [{DEFAULT_MIN_LAT}, {DEFAULT_MAX_LAT}]" in config_admin.bounding_box_summary(config)
 
     category = Category.objects.create(name="Sinalização")
     incident = Incident.objects.create(

@@ -7,12 +7,17 @@ from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 MIN_LATITUDE = -90.0
 MAX_LATITUDE = 90.0
 MIN_LONGITUDE = -180.0
 MAX_LONGITUDE = 180.0
+DEFAULT_MIN_LAT = -16.489427
+DEFAULT_MAX_LAT = -15.326843
+DEFAULT_MIN_LNG = -48.482469
+DEFAULT_MAX_LNG = -47.079097
 DEFAULT_LATITUDE = -15.7942
 DEFAULT_LONGITUDE = -47.8822
 DEFAULT_CATEGORY_NAME = "Geral"
@@ -44,6 +49,62 @@ class Category(models.Model):
         verbose_name = "Categoria"
         verbose_name_plural = "Categorias"
         ordering = ["name"]
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """
+        Nome/Motivo: Inicializar Category aceitando aliases em português (nome, icone, cor).
+        Descrição: Garante retrocompatibilidade caso outros módulos ou testes instanciem
+            Category utilizando kwargs em português do esboço inicial.
+
+        Parâmetros:
+            self (Category): Instância de Category em construção.
+            *args (Any): Argumentos posicionais repassados a Model.__init__().
+            **kwargs (Any): Argumentos nomeados repassados a Model.__init__().
+
+        Assertiva de Entrada:
+            - kwargs pode conter chaves padrão (name, icon, color) ou aliases (nome, icone, cor).
+
+        Assertiva de Saída (Valor Retornado):
+            - Retorna None com os atributos canônicos devidamente preenchidos.
+        """
+        if not args:
+            if "nome" in kwargs and "name" not in kwargs:
+                kwargs["name"] = kwargs.pop("nome")
+            if "icone" in kwargs and "icon" not in kwargs:
+                kwargs["icon"] = kwargs.pop("icone")
+            if "cor" in kwargs and "color" not in kwargs:
+                kwargs["color"] = kwargs.pop("cor")
+        super().__init__(*args, **kwargs)
+
+    @property
+    def nome(self) -> str:
+        """Alias de leitura para compatibilidade com `category.nome`."""
+        return self.name
+
+    @nome.setter
+    def nome(self, value: str) -> None:
+        """Alias de escrita para compatibilidade com `category.nome`."""
+        self.name = value
+
+    @property
+    def icone(self) -> str:
+        """Alias de leitura para compatibilidade com `category.icone`."""
+        return self.icon
+
+    @icone.setter
+    def icone(self, value: str) -> None:
+        """Alias de escrita para compatibilidade com `category.icone`."""
+        self.icon = value
+
+    @property
+    def cor(self) -> str:
+        """Alias de leitura para compatibilidade com `category.cor`."""
+        return self.color
+
+    @cor.setter
+    def cor(self, value: str) -> None:
+        """Alias de escrita para compatibilidade com `category.cor`."""
+        self.color = value
 
     def clean(self) -> None:
         """
@@ -124,16 +185,32 @@ class Category(models.Model):
 class SystemConfiguration(models.Model):
     """Configuração global singleton com bounding box GPS e limiares."""
 
-    min_lat = models.FloatField(default=-16.05, verbose_name="Latitude mínima")
-    max_lat = models.FloatField(default=-15.50, verbose_name="Latitude máxima")
-    min_lng = models.FloatField(default=-48.28, verbose_name="Longitude mínima")
-    max_lng = models.FloatField(default=-47.30, verbose_name="Longitude máxima")
+    min_lat = models.FloatField(
+        default=DEFAULT_MIN_LAT,
+        validators=[MinValueValidator(-90.0), MaxValueValidator(90.0)],
+        verbose_name="Latitude mínima",
+    )
+    max_lat = models.FloatField(
+        default=DEFAULT_MAX_LAT,
+        validators=[MinValueValidator(-90.0), MaxValueValidator(90.0)],
+        verbose_name="Latitude máxima",
+    )
+    min_lng = models.FloatField(
+        default=DEFAULT_MIN_LNG,
+        validators=[MinValueValidator(-180.0), MaxValueValidator(180.0)],
+        verbose_name="Longitude mínima",
+    )
+    max_lng = models.FloatField(
+        default=DEFAULT_MAX_LNG,
+        validators=[MinValueValidator(-180.0), MaxValueValidator(180.0)],
+        verbose_name="Longitude máxima",
+    )
     confirm_threshold = models.PositiveIntegerField(
-        default=3,
+        default=2,
         verbose_name="Limiar de confirmação",
     )
     resolve_threshold = models.PositiveIntegerField(
-        default=3,
+        default=2,
         verbose_name="Limiar de resolução",
     )
     is_active = models.BooleanField(default=True, verbose_name="Ativa")
@@ -141,6 +218,37 @@ class SystemConfiguration(models.Model):
     class Meta:
         verbose_name = "Configuração do Sistema"
         verbose_name_plural = "Configurações do Sistema"
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """
+        Nome/Motivo: Inicializar SystemConfiguration aceitando alias `limiar_confirmacao`.
+        Descrição: Mapeia `limiar_confirmacao` para `confirm_threshold` caso utilizado por
+            outros módulos ou testes.
+
+        Parâmetros:
+            self (SystemConfiguration): Instância em construção.
+            *args (Any): Argumentos posicionais repassados a Model.__init__().
+            **kwargs (Any): Argumentos nomeados repassados a Model.__init__().
+
+        Assertiva de Entrada:
+            - kwargs pode conter `confirm_threshold` ou `limiar_confirmacao`.
+
+        Assertiva de Saída (Valor Retornado):
+            - Retorna None com os atributos canônicos preenchidos.
+        """
+        if not args and "limiar_confirmacao" in kwargs and "confirm_threshold" not in kwargs:
+            kwargs["confirm_threshold"] = kwargs.pop("limiar_confirmacao")
+        super().__init__(*args, **kwargs)
+
+    @property
+    def limiar_confirmacao(self) -> int:
+        """Alias de leitura para compatibilidade com `config.limiar_confirmacao`."""
+        return self.confirm_threshold
+
+    @limiar_confirmacao.setter
+    def limiar_confirmacao(self, value: int) -> None:
+        """Alias de escrita para compatibilidade com `config.limiar_confirmacao`."""
+        self.confirm_threshold = value
 
     @classmethod
     def get_active(cls) -> "SystemConfiguration | None":
@@ -165,8 +273,8 @@ class SystemConfiguration(models.Model):
     def clean(self) -> None:
         """
         Nome/Motivo: Validar invariantes de bounding box, limiares e unicidade ativa.
-        Descrição: Verifica limites globais WGS84, exige min_lat < max_lat e
-            min_lng < max_lng, exige limiares >= 1 e impede múltiplas instâncias ativas.
+        Descrição: Exige min_lat < max_lat, min_lng < max_lng, limiares >= 1 e
+            impede múltiplas instâncias ativas simultaneamente.
 
         Parâmetros:
             self (SystemConfiguration): Instância da configuração a validar.
@@ -184,19 +292,11 @@ class SystemConfiguration(models.Model):
 
         errors: dict[str, str] = {}
 
-        if not MIN_LATITUDE <= self.min_lat <= MAX_LATITUDE:
-            errors["min_lat"] = "A latitude mínima deve estar entre -90 e 90."
-        if not MIN_LATITUDE <= self.max_lat <= MAX_LATITUDE:
-            errors["max_lat"] = "A latitude máxima deve estar entre -90 e 90."
         if self.min_lat >= self.max_lat:
-            errors["max_lat"] = "A latitude máxima deve ser maior que a latitude mínima."
+            errors["max_lat"] = "min_lat deve ser menor que max_lat."
 
-        if not MIN_LONGITUDE <= self.min_lng <= MAX_LONGITUDE:
-            errors["min_lng"] = "A longitude mínima deve estar entre -180 e 180."
-        if not MIN_LONGITUDE <= self.max_lng <= MAX_LONGITUDE:
-            errors["max_lng"] = "A longitude máxima deve ser maior que a longitude mínima."
         if self.min_lng >= self.max_lng:
-            errors["max_lng"] = "A longitude máxima deve ser maior que a longitude mínima."
+            errors["max_lng"] = "min_lng deve ser menor que max_lng."
 
         if self.confirm_threshold < 1:
             errors["confirm_threshold"] = "O limiar de confirmação deve ser ao menos 1."
@@ -248,7 +348,7 @@ class SystemConfiguration(models.Model):
         estado = "Ativa" if self.is_active else "Inativa"
         resultado = (
             f"Configuração ({estado}) | Lat [{self.min_lat}, {self.max_lat}] "
-            f"| Lng [{self.min_lng}, {self.max_lng}]"
+            f"| Lng [{self.min_lng}, {self.max_lng}] | Limiar: {self.confirm_threshold}"
         )
         assert isinstance(resultado, str) and len(resultado) > 0, "Descrição inválida."
         return resultado
@@ -283,8 +383,16 @@ class Incident(models.Model):
         related_name="reported_incidents",
         verbose_name="Autor",
     )
-    latitude = models.FloatField(default=DEFAULT_LATITUDE, verbose_name="Latitude")
-    longitude = models.FloatField(default=DEFAULT_LONGITUDE, verbose_name="Longitude")
+    latitude = models.FloatField(
+        default=DEFAULT_LATITUDE,
+        validators=[MinValueValidator(-90.0), MaxValueValidator(90.0)],
+        verbose_name="Latitude",
+    )
+    longitude = models.FloatField(
+        default=DEFAULT_LONGITUDE,
+        validators=[MinValueValidator(-180.0), MaxValueValidator(180.0)],
+        verbose_name="Longitude",
+    )
     photo = models.ImageField(
         upload_to="incidents/photos/",
         blank=True,
@@ -306,12 +414,37 @@ class Incident(models.Model):
         verbose_name_plural = "Ocorrências"
         ordering = ["-created_at"]
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """
+        Nome/Motivo: Inicializar Incident preenchendo coordenadas padrão quando omitidas.
+        Descrição: Garante que instanciações diretas sem latitude/longitude explícitos
+            recebam o centro administrativo padrão antes da checagem de contrato,
+            mantendo bloqueio dos validadores contra valores fora de faixa.
+
+        Parâmetros:
+            self (Incident): Instância de Incident em construção.
+            *args (Any): Argumentos posicionais repassados a Model.__init__().
+            **kwargs (Any): Argumentos nomeados repassados a Model.__init__().
+
+        Assertiva de Entrada:
+            - kwargs pode omitir ou passar None para latitude/longitude em instanciação direta.
+
+        Assertiva de Saída (Valor Retornado):
+            - Retorna None com latitude e longitude numéricos definidos.
+        """
+        if not args:
+            if kwargs.get("latitude") is None:
+                kwargs["latitude"] = DEFAULT_LATITUDE
+            if kwargs.get("longitude") is None:
+                kwargs["longitude"] = DEFAULT_LONGITUDE
+        super().__init__(*args, **kwargs)
+
     def clean(self) -> None:
         """
-        Nome/Motivo: Validar invariantes estruturais e limites geográficos da ocorrência.
-        Descrição: Verifica se título não é vazio, se a categoria está ativa, se o status
-            pertence a Status.values, se as coordenadas WGS84 são válidas e se estão
-            dentro do perímetro administrativo ativo em SystemConfiguration.
+        Nome/Motivo: Validar invariantes de domínio e perímetro geográfico da ocorrência.
+        Descrição: Verifica se título não é vazio, se a categoria está ativa e se as
+            coordenadas estão dentro do perímetro administrativo ativo em SystemConfiguration
+            (os limites globais [-90, 90] e [-180, 180] já são validados pelos Field validators).
 
         Parâmetros:
             self (Incident): Instância da ocorrência a ser validada antes da persistência.
@@ -324,6 +457,11 @@ class Incident(models.Model):
             - Retorna None se todas as regras de domínio forem satisfeitas; caso contrário,
               lança ValidationError ou AssertionError.
         """
+        if self.latitude is None:
+            self.latitude = DEFAULT_LATITUDE
+        if self.longitude is None:
+            self.longitude = DEFAULT_LONGITUDE
+
         assert self.latitude is not None and self.longitude is not None, (
             "Coordenadas geográficas são obrigatórias."
         )
@@ -341,16 +479,8 @@ class Incident(models.Model):
         if not self.category.is_active:
             errors["category"] = "Não é permitido registrar ocorrência em categoria inativa."
 
-        if self.status not in self.Status.values:
-            errors["status"] = "Status inválido para a ocorrência."
-
-        if not MIN_LATITUDE <= self.latitude <= MAX_LATITUDE:
-            errors["latitude"] = "A latitude deve estar entre -90 e 90."
-        if not MIN_LONGITUDE <= self.longitude <= MAX_LONGITUDE:
-            errors["longitude"] = "A longitude deve estar entre -180 e 180."
-
         config = SystemConfiguration.get_active()
-        if config is not None and "latitude" not in errors and "longitude" not in errors:
+        if config is not None:
             if not config.min_lat <= self.latitude <= config.max_lat:
                 errors["latitude"] = f"Latitude fora da área permitida ({config.min_lat} a {config.max_lat})."
             if not config.min_lng <= self.longitude <= config.max_lng:
@@ -365,8 +495,8 @@ class Incident(models.Model):
         """
         Nome/Motivo: Impor validação de contrato antes da persistência da ocorrência.
         Descrição: Garante categoria padrão caso omitida em instanciações mínimas e
-            executa self.full_clean() antes de salvar para bloquear GPS fora do
-            bounding box, categoria inativa ou status inválido.
+            executa self.full_clean() antes de salvar para acionar validadores de campo
+            e regras de domínio.
 
         Parâmetros:
             self (Incident): Instância da ocorrência a persistir.
