@@ -42,7 +42,14 @@ def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonRespons
     except IntegrityError:
         return JsonResponse({"error": "VOTO JA REGISTRADO"}, status=409)
 
-    return JsonResponse({"confirmacoes": 1})
+    total = incident.validations.filter(
+        vote_type=IncidentValidation.VoteType.CONFIRM
+    ).count()
+    if total >= get_confirm_threshold():
+        incident.status = "CONFIRMADA"
+        incident.save()
+        
+    return JsonResponse({"confirmacoes": total})
 
 
 def resolve_incident_view(request: HttpRequest, incident_id: int) -> JsonResponse:
