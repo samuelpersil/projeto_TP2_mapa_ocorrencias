@@ -7,8 +7,18 @@ from typing import Any
 
 import pandas as pd
 
+# Nome do campo no QuerySet (ORM) para cada coluna lógica do DataFrame.
+# A categoria é uma ForeignKey, então o ORM devolve "category__name".
 _CAMPOS_ORM = {"category": "category__name"}
+
+# Quantidade de casas decimais usada para agrupar coordenadas em "regiões".
+# Duas casas equivalem a células de grade de aproximadamente 1 km.
 _CASAS_REGIAO = 2
+
+# Intensidade de cada ocorrência no mapa de calor, de acordo com o status.
+# Ocorrências confirmadas pesam mais; as resolvidas quase não esquentam o mapa.
+_INTENSIDADE_POR_STATUS = {"CONFIRMADA": 1.0, "ABERTA": 0.5, "RESOLVIDA": 0.2}
+_INTENSIDADE_PADRAO = 0.5
 
 
 def _to_dataframe(data: Any, fields: list[str]) -> pd.DataFrame:
@@ -69,6 +79,7 @@ def compute_incidents_by_category_and_region(
     por_regiao = quadro.groupby("region").size()
     cruzado = quadro.groupby(["category", "region"]).size()
 
+    # int()/str() evitam tipos do numpy, que o json.dumps não consegue serializar.
     return {
         "total": int(len(quadro)),
         "by_category": {str(chave): int(qtd) for chave, qtd in por_categoria.items()},
@@ -122,12 +133,19 @@ def compute_top_search_queries(
 
 
 def generate_heatmap_coordinates(queryset: Any) -> list[list[float]]:
-    """Gera lista [lat, lng, intensity] para renderização no Leaflet.heat."""
-    # --------------------------------------------------------------------------
-    # SPRINT 3 - PASSO 5 (Historieta 5): Coordenadas para Mapa de Calor
-    # ORIENTAÇÃO TDD: Testar formato [[lat, lng, intensity], ...] com valores
-    # float válidos e lista vazia quando não houver ocorrências.
-    # NOTAS DE IMPLEMENTAÇÃO: Extrair latitude, longitude e peso/intensidade
-    # via Pandas DataFrame e converter para lista Python.
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+    """Gera lista [lat, lng, intensity] para renderização no Leaflet.heat.
+
+    A intensidade depende do status. Status ausente ou desconhecido usa 0.5.
+    """
+    quadro = _to_dataframe(queryset, ["latitude", "longitude", "status"])
+
+    return [
+        [
+            float(lat),
+            float(lng),
+            _INTENSIDADE_POR_STATUS.get(status, _INTENSIDADE_PADRAO),
+        ]
+        for lat, lng, status in zip(
+            quadro["latitude"], quadro["longitude"], quadro["status"], strict=True
+        )
+    ]
