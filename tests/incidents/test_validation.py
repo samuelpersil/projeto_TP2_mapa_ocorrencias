@@ -13,6 +13,7 @@ from apps.incidents.models import Category, Incident, IncidentValidation
 User = get_user_model()
 VIEWS = "apps.incidents.views.validation_views"
 
+
 @pytest.mark.django_db
 def test_unique_validation_per_user_and_incident() -> None:
     """Valida que um usuário não pode votar duas vezes na mesma ocorrência."""
@@ -25,7 +26,7 @@ def test_unique_validation_per_user_and_incident() -> None:
     user = User.objects.create_user(username="0usuario", password="q1w2e3")
     category = Category.objects.create()
     incident = Incident.objects.create()
-    #campos do modelo Incident ainda nao tao no projeto, por isso ta vazio
+    # campos do modelo Incident ainda nao tao no projeto, por isso ta vazio
 
     IncidentValidation.objects.create(
         incident=incident,
@@ -39,12 +40,14 @@ def test_unique_validation_per_user_and_incident() -> None:
             vote_type=IncidentValidation.VoteType.RESOLVE,
         )
 
+
 @pytest.fixture
 def incident() -> Incident:
     inc = Incident.objects.create()
     # TODO(merge Modulo 1): remover quando Incident.status existir no modelo ;)
     inc.status = "ABERTA"
     return inc
+
 
 @pytest.mark.django_db
 def test_confirm_and_resolve_status_at_threshold(client: Client, incident: Incident) -> None:
@@ -55,13 +58,15 @@ def test_confirm_and_resolve_status_at_threshold(client: Client, incident: Incid
     # e verificar atualização automática do status do Incident.
     # NOTAS DE IMPLEMENTAÇÃO: Testar endpoints confirmar/ e resolver/.
     # --------------------------------------------------------------------------
-    
+
     user1 = User.objects.create_user(username="1usuario", password="q1w2e3")
     user2 = User.objects.create_user(username="2usuario", password="q1w2e3")
     url = reverse("incidents:confirm_incident", args=[incident.id])
 
-    with patch(f"{VIEWS}.get_object_or_404", return_value=incident), \
-        patch(f"{VIEWS}.get_confirm_threshold", return_value=2):
+    with (
+        patch(f"{VIEWS}.get_object_or_404", return_value=incident),
+        patch(f"{VIEWS}.get_confirm_threshold", return_value=2),
+    ):
         client.force_login(user1)
         assert client.post(url).status_code == 200
         assert incident.status == "ABERTA"
@@ -74,6 +79,7 @@ def test_confirm_and_resolve_status_at_threshold(client: Client, incident: Incid
     assert incident.status == "CONFIRMADA"
     assert IncidentValidation.objects.filter(incident=incident).count() == 2
 
+
 @pytest.mark.django_db
 def test_confirm_rejects_get(client):
     user = User.objects.create_user(username="1usuario", password="q1w2e3")
@@ -82,6 +88,7 @@ def test_confirm_rejects_get(client):
     url = reverse("incidents:confirm_incident", args=[incident.id])
 
     assert client.get(url).status_code == 405
+
 
 @pytest.mark.django_db
 def test_confirm_requires_authentication(client):
@@ -94,18 +101,20 @@ def test_confirm_requires_authentication(client):
     assert resposta.status_code == 401
     assert IncidentValidation.objects.count() == 0
 
+
 @pytest.mark.django_db
 def test_confirm_unknown_incident_returns_404(client):
     """Confirmar uma ocorrencia que nao existe retornar 404"""
     user = User.objects.create_user(username="1usuario", password="q1w2e3")
     client.force_login(user)
-    url = reverse("incidents:confirm_incident", args=[99999])#numero ridiculo de alto pra nao criarem :)
+    url = reverse("incidents:confirm_incident", args=[99999])  # numero ridiculo de alto pra nao criarem :)
 
     assert client.post(url).status_code == 404
 
+
 @pytest.mark.django_db
 def test_confirm_registers_vote_and_returns_200(client):
-    """Usuario autenticvado registar um novo CONFIRM e recebe 200.""" #nao eh 200 no pix
+    """Usuario autenticvado registar um novo CONFIRM e recebe 200."""  # nao eh 200 no pix
     user = User.objects.create_user(username="1usuario", password="q1w2e3")
     client.force_login(user)
     incident = Incident.objects.create()
@@ -116,6 +125,7 @@ def test_confirm_registers_vote_and_returns_200(client):
     assert resposta.status_code == 200
     voto = IncidentValidation.objects.get(incident=incident, user=user)
     assert voto.vote_type == IncidentValidation.VoteType.CONFIRM
+
 
 @pytest.mark.django_db
 def test_confirm_blocks_duplicate_vote(client):
@@ -129,6 +139,7 @@ def test_confirm_blocks_duplicate_vote(client):
     assert client.post(url).status_code == 409
     assert IncidentValidation.objects.filter(incident=incident, user=user).count() == 1
 
+
 @pytest.mark.django_db
 def test_confirm_below_threshold_keeps_status(client, incident):
     """Com menos confirmacoes que o limiar, o status continua ABERTA."""
@@ -136,8 +147,10 @@ def test_confirm_below_threshold_keeps_status(client, incident):
     client.force_login(user)
     url = reverse("incidents:confirm_incident", args=[incident.id])
 
-    with patch(f"{VIEWS}.get_object_or_404", return_value=incident), \
-        patch(f"{VIEWS}.get_confirm_threshold", return_value=2):
+    with (
+        patch(f"{VIEWS}.get_object_or_404", return_value=incident),
+        patch(f"{VIEWS}.get_confirm_threshold", return_value=2),
+    ):
         resposta = client.post(url)
 
     assert resposta.status_code == 200
