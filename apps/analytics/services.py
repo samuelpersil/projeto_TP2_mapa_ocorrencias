@@ -142,14 +142,23 @@ def compute_top_search_queries(
     search_queryset: Any,
     limit: int = 10,
 ) -> list[dict[str, Any]]:
-    """Retorna os termos mais buscados pelos usuários a partir de SearchLog."""
-    # --------------------------------------------------------------------------
-    # SPRINT 3 - PASSO 4 (Historieta 5): Termos Mais Buscados (SearchLog)
-    # ORIENTAÇÃO TDD: Testar ordenação decrescente por frequência e respeito ao
-    # parâmetro limit.
-    # NOTAS DE IMPLEMENTAÇÃO: Usar value_counts().head(limit) em Pandas.
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+    """Retorna os termos mais buscados pelos usuários a partir de SearchLog.
+
+    Ordena do mais para o menos buscado, desempatando por ordem alfabética.
+    Termos vazios ou nulos são ignorados.
+    """
+    quadro = _to_dataframe(search_queryset, ["query_text"])
+    termos = quadro["query_text"].dropna().astype(str).str.strip()
+    termos = termos[termos != ""]
+    if termos.empty:
+        return []
+
+    # sort_index() deixa os termos em ordem alfabética; o sort_values estável
+    # por frequência preserva essa ordem entre os empates.
+    ranking = termos.value_counts().sort_index()
+    ranking = ranking.sort_values(ascending=False, kind="stable").head(limit)
+
+    return [{"query": str(termo), "total": int(qtd)} for termo, qtd in ranking.items()]
 
 
 def generate_heatmap_coordinates(queryset: Any) -> list[list[float]]:
