@@ -198,3 +198,106 @@ def test_create_incident_view_post_invalid(client: Client) -> None:
 
     assert resposta.status_code == 200
     assert "incidents/incident_form.html" in (t.name for t in resposta.templates)
+
+
+
+@pytest.mark.django_db
+def test_incidents_api_returns_existing_incidents_unfiltered(client: Client) -> None:
+    """Valida que GET /api/incidents/ sem filtros retorna ocorrências cadastradas.
+
+    Black-Box (Caixa Fechada): API retorna FeatureCollection com coordenadas e
+    propriedades esperadas pelo front-end Leaflet.
+    """
+    user = User.objects.create_user(username="cidadao_mapa", password="senha_123")
+    category = Category.objects.create(name="Iluminação", color="#ffc107")
+    incident = Incident.objects.create(
+        title="Poste apagado na quadra",
+        category=category,
+        reporter=user,
+        latitude=-15.7636,
+        longitude=-47.8703,
+    )
+
+    resposta = client.get(reverse("incidents:incidents_api"))
+    assert resposta.status_code == 200
+    dados = resposta.json()
+    assert dados["type"] == "FeatureCollection"
+    assert len(dados["features"]) == 1
+
+    feature = dados["features"][0]
+    assert feature["geometry"]["type"] == "Point"
+    assert feature["geometry"]["coordinates"] == [-47.8703, -15.7636]
+    assert feature["properties"]["id"] == incident.pk
+    assert feature["properties"]["title"] == "Poste apagado na quadra"
+    assert feature["properties"]["category"] == "Iluminação"
+    assert feature["properties"]["status"] == Incident.Status.ABERTA
+
+
+@pytest.mark.django_db
+def test_incidents_api_bounding_box_includes_inside_and_excludes_outside(
+    client: Client,
+) -> None:
+    """Valida filtro espacial por bounding box em /api/incidents/.
+
+    White-Box (Caixa Branca): apenas ocorrências dentro de min_lat/max_lat/
+    min_lng/max_lng são incluídas na resposta.
+    """
+    user = User.objects.create_user(username="cidadao_bbox", password="senha_123")
+    category = Category.objects.create(name="Pavimentação")
+    dentro = Incident.objects.create(
+        title="Buraco na UnB",
+        category=category,
+        reporter=user,
+        latitude=-15.7636,
+        longitude=-47.8703,
+    )
+    Incident.objects.create(
+        title="Ocorrência distante",
+        category=category,
+        reporter=user,
+        latitude=-16.0500,
+        longitude=-48.1000,
+    )
+
+    resposta = client.get(
+        reverse("incidents:incidents_api"),
+        {
+            "min_lat": -15.80,
+            "max_lat": -15.70,
+            "min_lng": -47.90,
+            "max_lng": -47.80,
+        },
+    )
+    assert resposta.status_code == 200
+    features = resposta.json()["features"]
+    assert len(features) == 1
+    assert features[0]["properties"]["id"] == dentro.pk
+
+
+@pytest.mark.django_db
+def test_map_view_renders_map_container_and_script(client: Client) -> None:
+    """Valida que GET / renderiza o container #map e o script map.js."""
+    resposta = client.get(reverse("incidents:map"))
+    assert resposta.status_code == 200
+    assert b'id="map"' in resposta.content
+    assert b"js/map.js" in resposta.content
+
+
+@pytest.mark.django_db
+def test_map_template_and_static_script_contract(client: Client) -> None:
+    """Valida integração entre template /, container #map e static/js/map.js."""
+    from pathlib import Path
+
+    resposta = client.get(reverse("incidents:map"))
+    assert resposta.status_code == 200
+    html = resposta.content.decode("utf-8")
+    assert 'id="map"' in html
+    assert "js/map.js" in html
+    assert "L.map(" not in html
+
+    map_js = Path("static/js/map.js").read_text(encoding="utf-8")
+    assert "/api/incidents/" in map_js
+    assert "features" in map_js
+    assert "geometry" in map_js
+    assert "coordinates" in map_js
+    assert "properties" in map_js
