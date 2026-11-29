@@ -6,6 +6,7 @@ Responsável pelo Módulo 5: Samuel Pereira da Silveira (Product Owner).
 from typing import Any
 
 import pandas as pd
+from django.conf import settings
 
 # Nome do campo no QuerySet (ORM) para cada coluna lógica do DataFrame.
 # A categoria é uma ForeignKey, então o ORM devolve "category__name".
@@ -95,15 +96,25 @@ def compute_temporal_evolution(
     queryset: Any,
     freq: str = "D",
 ) -> list[dict[str, Any]]:
-    """Calcula a evolução temporal (diária ou semanal) das ocorrências."""
-    # --------------------------------------------------------------------------
-    # SPRINT 3 - PASSO 2 (Historieta 5): Série Temporal de Ocorrências
-    # ORIENTAÇÃO TDD: Testar agrupamento diário ('D') e semanal ('W') com
-    # datas ordenadas cronologicamente.
-    # NOTAS DE IMPLEMENTAÇÃO: Usar pd.to_datetime e resample(freq).size() no
-    # DataFrame de ocorrências.
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+    """Calcula a evolução temporal (diária ou semanal) das ocorrências.
+
+    As datas são convertidas para o fuso do projeto antes de agrupar, e períodos
+    sem ocorrência entram na série com total 0. Na freq "W", a data é o domingo
+    em que a semana termina.
+    """
+    quadro = _to_dataframe(queryset, ["created_at"])
+    if quadro.empty:
+        return []
+
+    quadro["created_at"] = pd.to_datetime(quadro["created_at"], utc=True).dt.tz_convert(
+        settings.TIME_ZONE
+    )
+    serie = quadro.set_index("created_at").resample(freq).size()
+
+    return [
+        {"date": momento.strftime("%Y-%m-%d"), "total": int(total)}
+        for momento, total in serie.items()
+    ]
 
 
 def compute_active_users_per_day(queryset: Any) -> list[dict[str, Any]]:
