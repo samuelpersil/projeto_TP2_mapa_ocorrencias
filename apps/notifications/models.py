@@ -97,19 +97,8 @@ class Notification(models.Model):
 class SearchLog(models.Model):
     """Registro de consultas e filtros realizados no mapa pelos usuários."""
 
-    # --------------------------------------------------------------------------
-    # SPRINT 2 - PASSO 4 (Historieta 4 e 5): Log de Buscas para Analytics
-    # ORIENTAÇÃO TDD: Testar gravação de query_text, category_filter e
-    # timestamp para consumo pelo módulo de analytics com Pandas.
-    # NOTAS DE IMPLEMENTAÇÃO: Campos user (FK nullable), query_text (CharField),
-    # category_name (CharField) e created_at (DateTimeField auto_now_add=True).
-    # --------------------------------------------------------------------------
-
     user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
     )
 
     category_name = models.CharField(max_length=100, blank=True)
