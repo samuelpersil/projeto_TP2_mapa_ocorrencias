@@ -104,3 +104,17 @@ def test_confirm_unknown_incident_returns_404(client):
     url = reverse("incidents:confirm_incident", args=[99999])#numero ridiculo de alto pra nao criarem :)
 
     assert client.post(url).status_code == 404
+
+@pytest.mark.django_db
+def test_confirm_registers_vote_and_returns_200(client):
+    """Usuario autenticvado registar um novo CONFIRM e recebe 200""" #nao eh 200 no pix
+    user = User.objects.create_user(username="1usuario", password="q1w2e3")
+    client.force_login(user)
+    incident = Incident.objects.create()
+    url = reverse("incidents:confirm_incident", args=[incident.id])
+
+    resposta = client.post(url)
+
+    assert resposta.status_code == 200
+    voto = IncidentValidation.objects.get(incident=incident, user=user)
+    assert voto.vote_type == IncidentValidation.VoteType.CONFIRM
