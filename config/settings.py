@@ -6,6 +6,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = "django-insecure-gestao-urbana-dev-key-unb-tp2-2026"
 
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+
+
 DEBUG = True
 
 ALLOWED_HOSTS: list[str] = ["localhost", "127.0.0.1"]
