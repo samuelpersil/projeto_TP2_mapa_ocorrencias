@@ -105,10 +105,26 @@ class SearchLog(models.Model):
     # category_name (CharField) e created_at (DateTimeField auto_now_add=True).
     # --------------------------------------------------------------------------
 
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True
+    )
+
+    category_name = models.CharField(max_length=100, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    query_text = models.CharField(max_length=255)
+
+    def clean(self):
+        super().clean()
+        if not self.query_text:
+            raise ValidationError("O campo query_text é obrigatório.")
+
     class Meta:
         verbose_name = "Registro de Busca"
         verbose_name_plural = "Registros de Busca"
 
     def __str__(self) -> str:
         """Retorna resumo da busca registrada."""
-        raise NotImplementedError("TODO: Implementar seguindo TDD")
+        return f"Busca: '{self.query_text}'"

@@ -1,6 +1,11 @@
 """Testes dos modelos de acompanhamento, notificações e SearchLog."""
 
+import pytest
 from datetime import timedelta
+from django.contrib.auth import get_user_model
+
+from apps.notifications.models import SearchLog
+
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -134,3 +139,21 @@ def test_notification_str_is_truncated_summary() -> None:
     notificacao = Notification.objects.create(user=user, message="x" * 100)
 
     assert str(notificacao) == f"Notificação para ana: {'x' * 40}"
+    
+def test_search_log_model() -> None:
+    """Valida criação de registros de busca no SearchLog."""
+
+    user = get_user_model().objects.create_user(username="usuario_teste")
+
+    registro = SearchLog.objects.create(
+        user=user,
+        query_text = 'teste_pesquisa',
+        category_name = 'categoria_teste'
+    )
+
+    log = SearchLog.objects.get(id=registro.pk)
+
+    assert log.user == user
+    assert log.query_text == 'teste_pesquisa'
+    assert log.category_name == 'categoria_teste'
+    assert log.created_at is not None

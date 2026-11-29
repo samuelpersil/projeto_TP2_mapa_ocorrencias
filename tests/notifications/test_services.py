@@ -1,5 +1,11 @@
 """Testes dos serviços de notificação e registro de buscas."""
 
+import pytest
+from django.contrib.auth import get_user_model
+
+from apps.notifications.models import SearchLog
+from apps.notifications.services import log_search_query
+
 
 def test_notify_incident_status_change() -> None:
     """Valida envio de notificação aos inscritos quando o status muda."""
@@ -12,12 +18,30 @@ def test_notify_incident_status_change() -> None:
     raise NotImplementedError("TODO: Implementar seguindo TDD")
 
 
+@pytest.mark.django_db
 def test_log_search_query() -> None:
     """Valida persistência de consultas no SearchLog."""
-    # --------------------------------------------------------------------------
-    # SPRINT 2 - PASSO 7 (Historieta 4 e 5): Teste de Log de Buscas
-    # ORIENTAÇÃO TDD: Chamar log_search_query com termo válido e vazio,
-    # verificando que apenas o termo válido é salvo em SearchLog.
-    # NOTAS DE IMPLEMENTAÇÃO: Checar normalização (strip/lower).
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+
+    user = get_user_model().objects.create_user(username="usuario_teste")
+
+    # Salvar uma válida
+    log_search_query(
+        user=user,
+        query_text="  Teste de Consulta  ",
+        category_name="Categoria de Teste"
+    )
+
+    # Salvar uma vazia
+    log_search_query(
+        user=user,
+        query_text="   ",
+        category_name="Categoria de Teste"
+    )
+
+    # Verificar que apenas a consulta válida foi persistida
+    assert SearchLog.objects.filter(user=user).count() == 1
+
+    log = SearchLog.objects.get(user=user)
+    assert log.user == user
+    assert log.query_text == "teste de consulta"
+    assert log.category_name == "Categoria de Teste"
