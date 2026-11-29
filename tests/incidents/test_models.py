@@ -1,14 +1,23 @@
 """Testes unitários para os modelos Category, SystemConfiguration e Incident."""
 
+import pytest
 
+from apps.incidents.models.core import Category, SystemConfiguration, Incident
+from django.core.exceptions import ValidationError
+
+
+@pytest.mark.django_db
 def test_create_category() -> None:
     """Valida a criação de uma categoria de ocorrência."""
-    # --------------------------------------------------------------------------
-    # SPRINT 1 - PASSO 1 (Historieta 6): Teste de Criação de Categoria
-    # ORIENTAÇÃO TDD: Criar Category no banco, verificar __str__ e unicidade.
-    # NOTAS DE IMPLEMENTAÇÃO: Marcar com @pytest.mark.django_db após implementar.
-    # --------------------------------------------------------------------------
-    raise NotImplementedError("TODO: Implementar seguindo TDD")
+
+    categoria = Category.objects.create(nome="Buraco", icone="marker", cor="#FF0000")
+    categoria_repetida = Category(nome="Buraco", icone="marker", cor="#FF0000")
+
+    assert str(categoria) == "Buraco"
+
+    # Validar que tentar criar uma categoria com nome duplicado lança ValidationError
+    with pytest.raises(ValidationError):
+        categoria_repetida.full_clean()
 
 
 def test_system_configuration_singleton() -> None:
