@@ -64,21 +64,20 @@ class IncidentForm(forms.ModelForm):
         }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        """
-        Nome/Motivo: Inicializar o formulário filtrando apenas categorias ativas.
-        Descrição: Configura o queryset do campo category para listar apenas categorias
-            com is_active=True e marca descrição e foto como opcionais.
+        """Initialises the form restricting the category field to active categories only.
 
-        Parâmetros:
-            self (IncidentForm): Instância do formulário.
-            *args (Any): Argumentos posicionais repassados a ModelForm.__init__().
-            **kwargs (Any): Argumentos nomeados repassados a ModelForm.__init__().
+        Configures the ``category`` queryset to show only active categories
+        (``is_active=True``) and marks ``description`` and ``photo`` as optional.
 
-        Assertiva de Entrada:
-            - O campo 'category' existe em self.fields após super().__init__().
+        Args:
+            *args (Any): Positional arguments forwarded to ``ModelForm.__init__()``.
+            **kwargs (Any): Keyword arguments forwarded to ``ModelForm.__init__()``.
+                Precondition: ``"category"`` field exists after ``super().__init__()``.
 
-        Assertiva de Saída (Valor Retornado):
-            - Retorna None com o queryset de categorias filtrado por is_active=True.
+        Returns:
+            None: Category queryset is filtered and field requirements are set.
+                Postcondition: ``self.fields["category"].queryset`` returns only
+                active categories.
         """
         super().__init__(*args, **kwargs)
         assert "category" in self.fields, "Campo category deve existir no formulário."
@@ -94,20 +93,22 @@ class IncidentForm(forms.ModelForm):
         self.fields["photo"].required = False
 
     def clean(self) -> dict[str, Any]:
-        """
-        Nome/Motivo: Validar coordenadas geográficas contra a configuração do sistema.
-        Descrição: Verifica se latitude e longitude estão nos limites globais WGS84 e
-            dentro do bounding box definido na SystemConfiguration ativa, além de
-            rejeitar títulos compostos apenas por espaços em branco.
+        """Validates geographic coordinates against the active system configuration.
 
-        Parâmetros:
-            self (IncidentForm): Instância do formulário em validação.
+        Checks that latitude and longitude are within global WGS-84 bounds and
+        within the bounding box of the active ``SystemConfiguration``. Also
+        rejects titles composed solely of whitespace.
 
-        Assertiva de Entrada:
-            - super().clean() retorna um dicionário com os campos limpos.
+        Args:
+            self (IncidentForm): The form instance being validated.
+                Precondition: ``super().clean()`` returns a ``dict``.
 
-        Assertiva de Saída (Valor Retornado):
-            - Dicionário cleaned_data validado e normalizado.
+        Returns:
+            dict[str, Any]: The validated and normalised ``cleaned_data`` dictionary.
+                Postcondition: ``isinstance(result, dict)``.
+
+        Raises:
+            ValidationError: If coordinates are outside the configured coverage area.
         """
         cleaned_data = super().clean()
         assert isinstance(cleaned_data, dict), "cleaned_data deve ser um dicionário."
@@ -154,19 +155,18 @@ class IncidentForm(forms.ModelForm):
         return cleaned_data
 
     def _post_clean(self) -> None:
-        """
-        Nome/Motivo: Executar validação do modelo apenas quando o formulário é válido.
-        Descrição: Evita que ModelForm._post_clean() dispare Incident.clean() sobre uma
-            instância incompleta quando erros de campo já foram registrados em self.errors.
+        """Runs model validation only when the form has no field errors.
 
-        Parâmetros:
-            self (IncidentForm): Instância do formulário em pós-validação.
+        Prevents ``ModelForm._post_clean()`` from calling ``Incident.clean()``
+        on an incomplete instance when field errors have already been recorded.
 
-        Assertiva de Entrada:
-            - self.errors já foi avaliado durante full_clean().
+        Args:
+            self (IncidentForm): The form instance during post-validation.
+                Precondition: ``self.errors`` is accessible (evaluated during
+                ``full_clean()``).
 
-        Assertiva de Saída (Valor Retornado):
-            - Retorna None após delegar para super()._post_clean() se não houver erros.
+        Returns:
+            None: Delegates to ``super()._post_clean()`` if no errors exist.
         """
         assert isinstance(self.errors, dict), "self.errors deve ser acessível."
         if self.errors:

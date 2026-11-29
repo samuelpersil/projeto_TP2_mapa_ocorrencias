@@ -1,17 +1,110 @@
 {% extends "base.html" %}
+{# Analytics dashboard — renders Pandas-computed KPIs and Leaflet.heat heatmap #}
 
 {% block title %}Estatísticas e Mapa de Calor — Gestão Urbana{% endblock %}
 
 {% block content %}
-<!--
-  SPRINT 3 - PASSO 2 (Historieta 5): Painel Analítico e Mapa de Calor
-  ORIENTAÇÃO: Exibir métricas agregadas via Pandas e renderizar a camada
-  Leaflet.heat utilizando os dados de /analytics/api/heatmap/.
--->
 <div class="row g-3">
     <div class="col-12">
         <h1 class="h4 mb-3">Painel de Estatísticas e Mapa de Calor</h1>
-        <div id="heatmap" class="map-container rounded shadow-sm"></div>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="col-12 col-md-4">
+        <div class="card shadow-sm text-center">
+            <div class="card-body">
+                <h5 class="card-title">Total de Ocorrências</h5>
+                <p class="display-6 fw-bold">{{ stats.total }}</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Category Breakdown -->
+    <div class="col-12 col-md-8">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h5 class="card-title">Por Categoria</h5>
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Categoria</th><th>Total</th></tr></thead>
+                    <tbody>
+                        {% for cat, qty in stats.by_category.items %}
+                            <tr><td>{{ cat }}</td><td>{{ qty }}</td></tr>
+                        {% empty %}
+                            <tr><td colspan="2" class="text-muted">Sem dados.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Searches -->
+    <div class="col-12 col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h5 class="card-title">Top Buscas</h5>
+                <ol class="mb-0">
+                    {% for item in top_queries %}
+                        <li>{{ item.query }} ({{ item.total }} vez(es))</li>
+                    {% empty %}
+                        <li class="text-muted">Sem buscas registradas.</li>
+                    {% endfor %}
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <!-- Active Users -->
+    <div class="col-12 col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h5 class="card-title">Usuários Ativos por Dia</h5>
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Data</th><th>Usuários</th></tr></thead>
+                    <tbody>
+                        {% for item in active_users %}
+                            <tr><td>{{ item.date }}</td><td>{{ item.active_users }}</td></tr>
+                        {% empty %}
+                            <tr><td colspan="2" class="text-muted">Sem dados.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Heatmap -->
+    <div class="col-12">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h5 class="card-title">Mapa de Calor de Ocorrências</h5>
+                <div id="heatmap" class="map-container rounded"></div>
+            </div>
+        </div>
     </div>
 </div>
 {% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const el = document.getElementById("heatmap");
+    if (!el || typeof L === "undefined") return;
+
+    const map = L.map("heatmap").setView([-15.7636, -47.8703], 12);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap contributors",
+    }).addTo(map);
+
+    fetch("{{ heatmap_url }}")
+        .then(r => r.json())
+        .then(data => {
+            if (typeof L.heatLayer !== "undefined" && data.points && data.points.length) {
+                L.heatLayer(data.points, {radius: 25}).addTo(map);
+            }
+        });
+});
+</script>
+{% endblock %}
+

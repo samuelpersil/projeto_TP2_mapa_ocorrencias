@@ -36,19 +36,15 @@ class SystemConfigurationAdmin(admin.ModelAdmin):
 
     @admin.display(description="Bounding Box (Lat / Lng)")
     def bounding_box_summary(self, obj: SystemConfiguration) -> str:
-        """
-        Nome/Motivo: Exibir resumo legível dos limites geográficos no Admin.
-        Descrição: Formata latitude e longitude mínima/máxima para a listagem do Django Admin.
+        """Formats the geographic bounds for the Admin list display.
 
-        Parâmetros:
-            self (SystemConfigurationAdmin): Instância da classe Admin.
-            obj (SystemConfiguration): Configuração exibida na linha da tabela.
+        Args:
+            obj (SystemConfiguration): The configuration row being displayed.
+                Precondition: ``isinstance(obj, SystemConfiguration)``.
 
-        Assertiva de Entrada:
-            - obj é uma instância válida de SystemConfiguration.
-
-        Assertiva de Saída (Valor Retornado):
-            - String formatada com intervalos de latitude e longitude.
+        Returns:
+            str: Formatted string with latitude and longitude intervals.
+                Postcondition: Non-empty string.
         """
         assert isinstance(obj, SystemConfiguration), "Objeto deve ser SystemConfiguration."
         summary = f"Lat [{obj.min_lat}, {obj.max_lat}] | Lng [{obj.min_lng}, {obj.max_lng}]"
@@ -81,20 +77,16 @@ class IncidentAdmin(admin.ModelAdmin):
         request: HttpRequest,
         queryset: QuerySet[Incident],
     ) -> None:
-        """
-        Nome/Motivo: Ação em lote para confirmar ocorrências no Admin.
-        Descrição: Atualiza o status das ocorrências selecionadas para CONFIRMADA.
+        """Bulk-confirms selected incidents in the Admin.
 
-        Parâmetros:
-            self (IncidentAdmin): Instância da classe Admin.
-            request (HttpRequest): Requisição HTTP do administrador.
-            queryset (QuerySet[Incident]): Ocorrências selecionadas na listagem.
+        Args:
+            request (HttpRequest): HTTP request from the administrator.
+                Precondition: ``request is not None``.
+            queryset (QuerySet[Incident]): Selected incidents in the list view.
+                Precondition: ``queryset is not None``.
 
-        Assertiva de Entrada:
-            - request e queryset são válidos.
-
-        Assertiva de Saída (Valor Retornado):
-            - Retorna None após atualizar os registros selecionados.
+        Returns:
+            None: Updates the selected records and shows a success message.
         """
         assert queryset is not None, "QuerySet não pode ser None."
         updated = queryset.update(status=Incident.Status.CONFIRMADA)
@@ -106,20 +98,16 @@ class IncidentAdmin(admin.ModelAdmin):
         request: HttpRequest,
         queryset: QuerySet[Incident],
     ) -> None:
-        """
-        Nome/Motivo: Ação em lote para resolver ocorrências no Admin.
-        Descrição: Atualiza o status das ocorrências selecionadas para RESOLVIDA.
+        """Bulk-resolves selected incidents in the Admin.
 
-        Parâmetros:
-            self (IncidentAdmin): Instância da classe Admin.
-            request (HttpRequest): Requisição HTTP do administrador.
-            queryset (QuerySet[Incident]): Ocorrências selecionadas na listagem.
+        Args:
+            request (HttpRequest): HTTP request from the administrator.
+                Precondition: ``request is not None``.
+            queryset (QuerySet[Incident]): Selected incidents in the list view.
+                Precondition: ``queryset is not None``.
 
-        Assertiva de Entrada:
-            - request e queryset são válidos.
-
-        Assertiva de Saída (Valor Retornado):
-            - Retorna None após atualizar os registros selecionados.
+        Returns:
+            None: Updates the selected records and shows a success message.
         """
         assert queryset is not None, "QuerySet não pode ser None."
         updated = queryset.update(status=Incident.Status.RESOLVIDA)
@@ -130,21 +118,20 @@ class IncidentAdmin(admin.ModelAdmin):
         request: HttpRequest,
         extra_context: dict[str, Any] | None = None,
     ) -> HttpResponse:
-        """
-        Nome/Motivo: Injetar sumário quantitativo por status na listagem do Admin.
-        Descrição: Calcula contagens de ocorrências abertas, confirmadas e resolvidas
-            e envia em extra_context para exibição administrativa.
+        """Injects a quantitative status summary into the Admin list view context.
 
-        Parâmetros:
-            self (IncidentAdmin): Instância da classe Admin.
-            request (HttpRequest): Requisição HTTP do administrador.
-            extra_context (dict[str, Any] | None): Contexto adicional opcional do template.
+        Calculates open, confirmed, and resolved counts and passes them in
+        ``extra_context`` for display in the administrative list view.
 
-        Assertiva de Entrada:
-            - request é um HttpRequest válido.
+        Args:
+            request (HttpRequest): HTTP request from the administrator.
+                Precondition: ``request is not None``.
+            extra_context (dict[str, Any] | None): Optional extra template context.
+                Defaults to ``None``.
 
-        Assertiva de Saída (Valor Retornado):
-            - HttpResponse renderizada pelo super().changelist_view().
+        Returns:
+            HttpResponse: Response from ``super().changelist_view()``.
+                Postcondition: ``response is not None``.
         """
         assert request is not None, "HttpRequest é obrigatório."
         context = dict(extra_context or {})
