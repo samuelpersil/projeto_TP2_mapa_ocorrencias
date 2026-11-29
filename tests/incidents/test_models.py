@@ -2,6 +2,7 @@
 
 import pytest
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError
 
 from apps.incidents.models.core import Category, SystemConfiguration
 
@@ -18,6 +19,11 @@ def test_create_category() -> None:
     # Validar que tentar criar uma categoria com nome duplicado lança ValidationError
     with pytest.raises(ValidationError):
         categoria_repetida.full_clean()
+
+    # Validar que tentar salvar uma categoria com nome duplicado lança IntegrityError,
+    # mesmo sem o clean(), por causa do unique=True no campo nome
+    with pytest.raises(IntegrityError):
+        categoria_repetida.save()
 
 
 @pytest.mark.parametrize(
