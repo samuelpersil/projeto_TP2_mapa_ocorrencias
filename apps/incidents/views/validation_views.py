@@ -4,8 +4,9 @@ Responsável pelo Módulo 3: Luan Vinicius do Nascimento Alves.
 """
 
 from django.http import HttpRequest, JsonResponse
+from django.views.decorators.http import require_POST
 
-
+@require_POST
 def confirm_incident_view(request: HttpRequest, incident_id: int) -> JsonResponse:
     """Registra voto 'Ainda está lá' e atualiza status se atingir o limiar."""
     # --------------------------------------------------------------------------
