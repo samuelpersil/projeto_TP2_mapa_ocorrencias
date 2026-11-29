@@ -49,7 +49,7 @@ function buildPopupElement(props, getPopup) {
             : "btn btn-outline-primary btn-sm w-100 mt-2";
 
         const photoHtml = props.photo_url
-            ? `<img src="${escapeHtml(props.photo_url)}" alt="${title}" class="img-fluid rounded mb-2" style="max-height:120px;">`
+            ? `<img src="${escapeHtml(props.photo_url)}" alt="${title}" class="img-fluid" style="width: 100%; max-height: 140px; object-fit: cover; border-radius: 6px; margin-bottom: 8px;">`
             : "";
 
         container.innerHTML = `
@@ -58,6 +58,7 @@ function buildPopupElement(props, getPopup) {
                 <span class="badge bg-light text-dark border">${category}</span>
                 <span class="badge bg-secondary js-status-badge">${status}</span>
             </div>
+            ${photoHtml}
             <div class="d-flex gap-1 mt-2">
                 <button type="button" class="${confirmBtnClass} js-vote-confirm">
                     ${isConfirmActive ? "&#10003; " : ""}Ainda está lá
@@ -71,7 +72,6 @@ function buildPopupElement(props, getPopup) {
                 ${detailsOpen ? "Ocultar detalhes" : "Mais detalhes"}
             </button>
             <div class="js-details-panel ${detailsOpen ? "" : "d-none"} mt-2 pt-2 border-top small">
-                ${photoHtml}
                 <p class="mb-1"><strong>Descrição:</strong> ${description}</p>
                 <p class="mb-1"><strong>Data de registro:</strong> ${createdAt}</p>
                 <p class="mb-1">
@@ -152,13 +152,23 @@ function buildPopupElement(props, getPopup) {
         const subscribeBtn = container.querySelector(".js-toggle-subscribe");
 
         if (confirmBtn) {
-            confirmBtn.addEventListener("click", () => submitVote(`/${props.id}/confirmar/`));
+            confirmBtn.addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                submitVote(`/${props.id}/confirmar/`);
+            });
         }
         if (resolveBtn) {
-            resolveBtn.addEventListener("click", () => submitVote(`/${props.id}/resolver/`));
+            resolveBtn.addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                submitVote(`/${props.id}/resolver/`);
+            });
         }
         if (detailsBtn) {
-            detailsBtn.addEventListener("click", () => {
+            detailsBtn.addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
                 detailsOpen = !detailsOpen;
                 render();
                 const popup = getPopup();
@@ -168,7 +178,9 @@ function buildPopupElement(props, getPopup) {
             });
         }
         if (subscribeBtn) {
-            subscribeBtn.addEventListener("click", async () => {
+            subscribeBtn.addEventListener("click", async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
                 try {
                     const response = await fetch(`/notifications/seguir/ocorrencia/${props.id}/`, {
                         method: "POST",
@@ -224,7 +236,9 @@ function initCommunityMap() {
     let markersLayer;
     if (typeof L.markerClusterGroup === "function") {
         markersLayer = L.markerClusterGroup({
+            disableClusteringAtZoom: 16,
             spiderfyOnMaxZoom: true,
+            maxClusterRadius: 45,
             showCoverageOnHover: false,
             zoomToBoundsOnClick: false,
             iconCreateFunction: (cluster) => {
@@ -239,8 +253,8 @@ function initCommunityMap() {
         });
         markersLayer.on("clusterclick", (event) => {
             const cluster = event.layer;
-            const nextZoom = Math.min(map.getZoom() + 2, 16);
-            map.setView(cluster.getLatLng(), nextZoom, { animate: true });
+            const targetZoom = Math.min(Math.max(map.getZoom() + 2, 16), 18);
+            map.setView(cluster.getLatLng(), targetZoom, { animate: true });
         });
         markersLayer.addTo(map);
     } else {
@@ -248,6 +262,9 @@ function initCommunityMap() {
     }
 
     async function loadIncidents(useBounds = false) {
+        if (useBounds && map._popup && map._popup.isOpen()) {
+            return;
+        }
         let url = "/api/incidents/";
         if (useBounds) {
             const bounds = map.getBounds();
@@ -276,14 +293,23 @@ function initCommunityMap() {
                 const [lng, lat] = coords;
                 const props = feature.properties || {};
                 const marker = L.circleMarker([lat, lng], {
-                    radius: 9,
+                    radius: 12,
                     color: "#ffffff",
                     weight: 2,
                     fillColor: props.color || "#0d6efd",
                     fillOpacity: 0.9,
+                    bubblingMouseEvents: false,
                 });
                 const popupEl = buildPopupElement(props, () => marker.getPopup());
                 marker.bindPopup(popupEl);
+                marker.on("popupopen", () => {
+                    L.DomEvent.disableClickPropagation(popupEl);
+                    L.DomEvent.disableScrollPropagation(popupEl);
+                });
+                marker.on("click", (e) => {
+                    L.DomEvent.stopPropagation(e);
+                    marker.openPopup();
+                });
                 marker.addTo(markersLayer);
             });
         } catch (error) {

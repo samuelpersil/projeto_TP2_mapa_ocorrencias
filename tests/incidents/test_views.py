@@ -411,3 +411,30 @@ def test_map_template_and_static_script_contract(client: Client) -> None:
     assert "geometry" in map_js
     assert "coordinates" in map_js
     assert "properties" in map_js
+
+
+@pytest.mark.django_db
+def test_map_js_cluster_and_compact_photo_contract() -> None:
+    """Valida que map.js desativa clustering no zoom 16 e exibe foto fora dos detalhes."""
+    from pathlib import Path
+
+    map_js = Path("static/js/map.js").read_text(encoding="utf-8")
+    assert "disableClusteringAtZoom: 16" in map_js
+    assert "spiderfyOnMaxZoom: true" in map_js
+    assert "maxClusterRadius: 45" in map_js
+
+    photo_idx = map_js.index("${photoHtml}")
+    details_idx = map_js.index("js-details-panel")
+    assert photo_idx < details_idx
+
+
+@pytest.mark.django_db
+def test_map_js_popup_propagation_and_open_guard() -> None:
+    """Valida que map.js protege cliques no popup e evita recarga com popup aberto."""
+    from pathlib import Path
+
+    map_js = Path("static/js/map.js").read_text(encoding="utf-8")
+    assert "disableClickPropagation" in map_js
+    assert "disableScrollPropagation" in map_js
+    assert "e.stopPropagation()" in map_js
+    assert "map._popup.isOpen()" in map_js
