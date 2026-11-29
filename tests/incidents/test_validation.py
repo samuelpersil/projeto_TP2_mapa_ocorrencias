@@ -75,3 +75,12 @@ def test_confirm_and_resolve_status_transition(client: Client, incident: Inciden
 
     assert incident.status == "CONFIRMADA"
     assert IncidentValidation.objects.filter(incident=incident).count() == 2
+
+@pytest.mark.django_db
+def test_confirm_rejects_get(client):
+    user = User.objects.create_user(username="1usuario", password="q1w2e3")
+    client.force_login(user)
+    incident = Incident.objects.create()
+    url = reverse("incidents:confirm_incident", args=[incident.id])
+
+    assert client.get(url).status_code == 405
