@@ -100,8 +100,8 @@ make test
 
 | Módulo | Responsável | Historieta(s) | Arquivos Principais (Sem Conflito) | Status Inicial |
 | :--- | :--- | :--- | :--- | :--- |
-| **Módulo 1 — Core, Admin e Registro** | **Giovanna Sperandio David** *(Scrum Master)* | Historieta 1 e 6 | `apps/incidents/models/core.py`, `forms.py`, `admin.py` | `To Do` |
-| **Módulo 2 — Mapa Comunitário e Views** | **Leonardo Aoki Sachi** | Historieta 1 e 2 | `apps/incidents/views/map_views.py`, `templates/incidents/*.html`, `static/js/map.js` | `To Do` |
-| **Módulo 3 — Validação Comunitária** | **Luan Vinicius do Nascimento Alves** | Historieta 3 | `apps/incidents/models/validation.py`, `apps/incidents/views/validation_views.py` | `To Do` |
-| **Módulo 4 — Acompanhamento e Notificações** | **Renato Gabriel Lima da Silva** | Historieta 4 | `apps/notifications/models.py`, `services.py`, `views.py`, `admin.py` | `To Do` |
-| **Módulo 5 — Analytics e Mapa de Calor** | **Samuel Pereira da Silveira** *(Product Owner)* | Historieta 5 | `apps/analytics/services.py`, `views.py`, `templates/analytics/dashboard.html` | `To Do` |
+| **Módulo 1 — Core, Admin e Registro** | **Giovanna Sperandio David** *(Scrum Master)* | Historieta 1 e 6 | `apps/incidents/models/core.py`, `forms.py`, `admin.py` | `Done` |
+| **Módulo 2 — Mapa Comunitário e Views** | **Leonardo Aoki Sachi** | Historieta 1 e 2 | `apps/incidents/views/map_views.py`, `templates/incidents/*.html`, `static/js/map.js` | `Done` |
+| **Módulo 3 — Validação Comunitária** | **Luan Vinicius do Nascimento Alves** | Historieta 3 | `apps/incidents/models/validation.py`, `apps/incidents/views/validation_views.py` | `Done` |
+| **Módulo 4 — Acompanhamento e Notificações** | **Renato Gabriel Lima da Silva** | Historieta 4 | `apps/notifications/models.py`, `services.py`, `views.py`, `admin.py` | `Done` |
+| **Módulo 5 — Analytics e Mapa de Calor** | **Samuel Pereira da Silveira** *(Product Owner)* | Historieta 5 | `apps/analytics/services.py`, `views.py`, `templates/analytics/dashboard.html` | `Done` |
