@@ -518,9 +518,20 @@ class Incident(models.Model):
                 defaults={"is_active": True},
             )
             self.category = default_category
+        previous_status = (
+            Incident.objects.filter(pk=self.pk).values_list("status", flat=True).first()
+            if self.pk is not None
+            else None
+        )
         self.full_clean()
         super().save(*args, **kwargs)
         assert self.pk is not None, "Ocorrência deve possuir PK após save()."
+        if previous_status is not None and previous_status != self.status:
+            from apps.notifications.services import (  # pylint: disable=import-outside-toplevel
+                notify_incident_status_change,
+            )
+
+            notify_incident_status_change(self, self.get_status_display())
 
     def __str__(self) -> str:
         """Retorna um resumo legível da ocorrência.

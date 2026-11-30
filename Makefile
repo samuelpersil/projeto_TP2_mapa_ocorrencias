@@ -5,7 +5,7 @@ RUFF := $(if $(wildcard .venv/bin/ruff),.venv/bin/ruff,ruff)
 PYLINT := $(if $(wildcard .venv/bin/pylint),.venv/bin/pylint,pylint)
 MKDOCS := $(if $(wildcard .venv/bin/mkdocs),.venv/bin/mkdocs,mkdocs)
 
-.PHONY: help install migrate superuser run lint format test cov-html docs-build docs-serve clean
+.PHONY: help install migrate superuser run reset-all lint format test cov-html docs-build docs-serve clean
 
 help:
 	@echo "============================================================================"
@@ -18,6 +18,7 @@ help:
 	@echo "✧ make superuser  - Criar superusuário administrador (opcional)"
 	@echo "✧ make test	  - Executa os testes automatizados com Pytest"
 	@echo "✧ make run	  - Inicia o servidor de desenvolvimento (127.0.0.1:8000)"
+	@echo "✧ make reset-all  - Remove db.sqlite3/caches, reaplica migrações e inicia o servidor"
 	@echo "✧ make cov-html	  - Gera relatório de cobertura em HTML"
 	@echo "✧ make docs-build - Constrói o servidor local de documentação com MkDocs"
 	@echo "✧ make docs-serve - Inicia o servidor local de documentação com MkDocs"
@@ -62,3 +63,7 @@ docs-serve:
 clean:
 	rm -rf __pycache__ .pytest_cache .coverage htmlcov site
 	find . -type d -name "__pycache__" -exec rm -rf {} +
+
+reset-all: clean
+	rm -f db.sqlite3
+	$(PYTHON) manage.py migrate

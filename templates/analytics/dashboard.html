@@ -5,8 +5,14 @@
 
 {% block content %}
 <div class="row g-3">
-    <div class="col-12">
-        <h1 class="h4 mb-3">Painel de Estatísticas e Mapa de Calor</h1>
+    <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h1 class="h4 mb-0">Painel de Estatísticas e Mapa de Calor</h1>
+        <div class="d-flex align-items-center gap-2">
+            <span id="active-filters-badge" class="badge bg-info text-dark d-none"></span>
+            <button type="button" id="btn-clear-filters" class="btn btn-outline-secondary btn-sm d-none">
+                Limpar filtros
+            </button>
+        </div>
     </div>
 
     <!-- KPI Cards -->
@@ -14,7 +20,41 @@
         <div class="card shadow-sm text-center">
             <div class="card-body">
                 <h5 class="card-title">Total de Ocorrências</h5>
-                <p class="display-6 fw-bold">{{ stats.total }}</p>
+                <p id="kpi-total" class="display-6 fw-bold mb-0">{{ stats.total }}</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="card shadow-sm text-center">
+            <div class="card-body">
+                <h5 class="card-title">Taxa de Resolução</h5>
+                <p id="kpi-resolution" class="display-6 fw-bold text-success mb-0">{{ resolution_rate }}%</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Interactive Charts (Qlik Sense-style) -->
+    <div class="col-12 col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h5 class="card-title">Evolução Temporal (por Mês)</h5>
+                <canvas id="chart-temporal" height="180"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h5 class="card-title">Variação por Região <small class="text-muted">(clique para filtrar)</small></h5>
+                <canvas id="chart-region" height="180"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-4">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h5 class="card-title">Por Categoria <small class="text-muted">(clique para filtrar)</small></h5>
+                <canvas id="chart-category" height="220"></canvas>
             </div>
         </div>
     </div>
@@ -86,8 +126,148 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
+    const payload = JSON.parse('{{ chart_payload|escapejs }}');
+    const records = payload.records || [];
+    const activeFilter = { category: null, region: null };
+
+    const clearBtn = document.getElementById("btn-clear-filters");
+    const filterBadge = document.getElementById("active-filters-badge");
+    const kpiTotal = document.getElementById("kpi-total");
+    const kpiResolution = document.getElementById("kpi-resolution");
+
+    const ctxTemporal = document.getElementById("chart-temporal");
+    const ctxRegion = document.getElementById("chart-region");
+    const ctxCategory = document.getElementById("chart-category");
+
+    let temporalChart = null;
+    let regionChart = null;
+    let categoryChart = null;
+
+    function groupCount(items, key) {
+        const counts = {};
+        items.forEach((item) => {
+            const val = item[key] || "Outros";
+            counts[val] = (counts[val] || 0) + 1;
+        });
+        return counts;
+    }
+
+    function updateDashboard() {
+        const filtered = records.filter((r) => {
+            if (activeFilter.category && r.category !== activeFilter.category) return false;
+            if (activeFilter.region && r.region !== activeFilter.region) return false;
+            return true;
+        });
+
+        const total = filtered.length;
+        const resolved = filtered.filter((r) => r.status === "RESOLVIDA").length;
+        if (kpiTotal) kpiTotal.textContent = total;
+        if (kpiResolution) kpiResolution.textContent = total ? `${((resolved / total) * 100).toFixed(1)}%` : "0.0%";
+
+        const parts = [];
+        if (activeFilter.category) parts.push(`Categoria: ${activeFilter.category}`);
+        if (activeFilter.region) parts.push(`Região: ${activeFilter.region}`);
+        if (parts.length && filterBadge && clearBtn) {
+            filterBadge.textContent = parts.join(" | ");
+            filterBadge.classList.remove("d-none");
+            clearBtn.classList.remove("d-none");
+        } else if (filterBadge && clearBtn) {
+            filterBadge.classList.add("d-none");
+            clearBtn.classList.add("d-none");
+        }
+
+        const byMonth = groupCount(filtered, "month");
+        const months = Object.keys(byMonth).sort();
+        const monthValues = months.map((m) => byMonth[m]);
+
+        const byRegion = groupCount(filtered, "region");
+        const regions = Object.keys(byRegion);
+        const regionValues = regions.map((r) => byRegion[r]);
+
+        const byCategory = groupCount(filtered, "category");
+        const categories = Object.keys(byCategory);
+        const categoryValues = categories.map((c) => byCategory[c]);
+
+        if (temporalChart) temporalChart.destroy();
+        if (ctxTemporal) {
+            temporalChart = new Chart(ctxTemporal, {
+                type: "line",
+                data: {
+                    labels: months,
+                    datasets: [{
+                        label: "Ocorrências",
+                        data: monthValues,
+                        borderColor: "#0d6efd",
+                        backgroundColor: "rgba(13, 110, 253, 0.15)",
+                        fill: true,
+                        tension: 0.25,
+                    }],
+                },
+                options: { responsive: true, plugins: { legend: { display: false } } },
+            });
+        }
+
+        if (regionChart) regionChart.destroy();
+        if (ctxRegion) {
+            regionChart = new Chart(ctxRegion, {
+                type: "bar",
+                data: {
+                    labels: regions,
+                    datasets: [{ label: "Ocorrências", data: regionValues, backgroundColor: "#198754" }],
+                },
+                options: {
+                    indexAxis: "y",
+                    responsive: true,
+                    plugins: { legend: { display: false } },
+                    onClick: (_, elements) => {
+                        if (elements.length) {
+                            const selected = regions[elements[0].index];
+                            activeFilter.region = activeFilter.region === selected ? null : selected;
+                            updateDashboard();
+                        }
+                    },
+                },
+            });
+        }
+
+        if (categoryChart) categoryChart.destroy();
+        if (ctxCategory) {
+            categoryChart = new Chart(ctxCategory, {
+                type: "doughnut",
+                data: {
+                    labels: categories,
+                    datasets: [{
+                        data: categoryValues,
+                        backgroundColor: ["#0d6efd", "#ffc107", "#198754", "#dc3545", "#6f42c1", "#0dcaf0"],
+                    }],
+                },
+                options: {
+                    responsive: true,
+                    onClick: (_, elements) => {
+                        if (elements.length) {
+                            const selected = categories[elements[0].index];
+                            activeFilter.category = activeFilter.category === selected ? null : selected;
+                            updateDashboard();
+                        }
+                    },
+                },
+            });
+        }
+    }
+
+    if (clearBtn) {
+        clearBtn.addEventListener("click", () => {
+            activeFilter.category = null;
+            activeFilter.region = null;
+            updateDashboard();
+        });
+    }
+
+    updateDashboard();
+
     const el = document.getElementById("heatmap");
     if (!el || typeof L === "undefined") return;
 
@@ -101,7 +281,20 @@ document.addEventListener("DOMContentLoaded", () => {
         .then(r => r.json())
         .then(data => {
             if (typeof L.heatLayer !== "undefined" && data.points && data.points.length) {
-                L.heatLayer(data.points, {radius: 25}).addTo(map);
+                L.heatLayer(data.points, {
+                    radius: 20,
+                    blur: 18,
+                    maxZoom: 12,
+                    minOpacity: 0.7,
+                    max: 1.0,
+                    gradient: {
+                        0.2: "#2563eb",
+                        0.45: "#06b6d4",
+                        0.65: "#facc15",
+                        0.85: "#f97316",
+                        1.0: "#dc2626",
+                    },
+                }).addTo(map);
             }
         });
 });

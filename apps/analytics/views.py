@@ -3,10 +3,13 @@
 Responsável pelo Módulo 5: Samuel Pereira da Silveira (Product Owner).
 """
 
+import json
+
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 
 from apps.analytics.services import (
+    classify_ride_df_location,
     compute_active_users_per_day,
     compute_incidents_by_category_and_region,
     compute_temporal_evolution,
@@ -18,7 +21,7 @@ from apps.incidents.views.utils import apply_incident_filters
 from apps.notifications.models import SearchLog
 
 
-def analytics_dashboard_view(request: HttpRequest) -> HttpResponse:
+def analytics_dashboard_view(request: HttpRequest) -> HttpResponse:  # pylint: disable=too-many-locals
     """Renderiza o painel de estatísticas com KPIs agregados via Pandas.
 
     Executa os pipelines analíticos de ``analytics.services`` e envia os
@@ -36,12 +39,44 @@ def analytics_dashboard_view(request: HttpRequest) -> HttpResponse:
             renderizado.
     """
     incidents_qs = Incident.objects.select_related("category").all()
+    category_filter = request.GET.get("category", "").strip()
+    status_filter = request.GET.get("status", "").strip()
+    incidents_qs = apply_incident_filters(incidents_qs, category_filter, status_filter)
     search_qs = SearchLog.objects.all()
 
     stats = compute_incidents_by_category_and_region(incidents_qs)
     temporal = compute_temporal_evolution(incidents_qs)
     active_users = compute_active_users_per_day(incidents_qs)
     top_queries = compute_top_search_queries(search_qs)
+
+    incident_records = []
+    for inc in incidents_qs:
+        try:
+            loc = classify_ride_df_location(inc.latitude, inc.longitude)
+            region_label = f"{loc['nome']} ({loc['uf']})" if loc["uf"] != "N/A" else loc["nome"]
+        except ValueError:
+            region_label = "Fora da RIDE-DF"
+        incident_records.append(
+            {
+                "category": inc.category.name,
+                "status": inc.status,
+                "region": region_label,
+                "month": inc.created_at.strftime("%Y-%m"),
+            }
+        )
+    total_count = len(incident_records)
+    resolved_count = sum(1 for r in incident_records if r["status"] == Incident.Status.RESOLVIDA)
+    resolution_rate = round((resolved_count / total_count) * 100, 1) if total_count else 0.0
+
+    chart_payload = json.dumps(
+        {
+            "records": incident_records,
+            "temporal": temporal,
+            "by_region": stats.get("by_region", {}),
+            "by_category": stats.get("by_category", {}),
+            "resolution_rate": resolution_rate,
+        }
+    )
 
     return render(
         request,
@@ -51,6 +86,8 @@ def analytics_dashboard_view(request: HttpRequest) -> HttpResponse:
             "temporal": temporal,
             "active_users": active_users,
             "top_queries": top_queries,
+            "resolution_rate": resolution_rate,
+            "chart_payload": chart_payload,
             "heatmap_url": "/analytics/api/heatmap/",
         },
     )

@@ -4,6 +4,8 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
+
 from apps.analytics.services import (
     compute_active_users_per_day,
     compute_incidents_by_category_and_region,
@@ -396,3 +398,80 @@ def test_compute_top_search_queries_serializavel_e_queryset() -> None:
 
     assert json.loads(json.dumps(ranking)) == ranking
     assert ranking == [{"query": "buraco", "total": 2}]
+
+
+def test_load_ride_df_geojson_has_68_localities() -> None:
+    """Valida que o GeoJSON padrão possui 35 RAs do DF e 33 municípios do Entorno."""
+    from apps.analytics.services import load_ride_df_geojson
+
+    data = load_ride_df_geojson()
+    assert data["type"] == "FeatureCollection"
+    assert len(data["features"]) == 68
+    ras = [f for f in data["features"] if f["properties"]["tipo"] == "RA"]
+    muns = [f for f in data["features"] if f["properties"]["tipo"] == "Municipio"]
+    assert len(ras) == 35
+    assert len(muns) == 33
+
+
+@pytest.mark.parametrize(
+    ("lat", "lon", "expected_name", "expected_uf"),
+    [
+        (-15.8364, -48.0264, "Águas Claras", "DF"),
+        (-15.7942, -47.8825, "Plano Piloto", "DF"),
+        (-15.8222, -48.1069, "Ceilândia", "DF"),
+        (-16.0658, -47.9794, "Valparaíso de Goiás", "GO"),
+        (-16.3575, -46.9061, "Unaí", "MG"),
+    ],
+)
+def test_classify_ride_df_location_known_localities(
+    lat: float, lon: float, expected_name: str, expected_uf: str
+) -> None:
+    """Valida classificação exata para RAs do DF e municípios do Entorno."""
+    from apps.analytics.services import classify_ride_df_location
+
+    res = classify_ride_df_location(lat, lon)
+    assert res["nome"] == expected_name
+    assert res["uf"] == expected_uf
+    assert res["distancia_km"] == 0.0
+
+
+def test_classify_ride_df_location_polygon_priority() -> None:
+    """Valida prioridade de contenção Polygon antes do fallback por Haversine."""
+    from apps.analytics.services import classify_ride_df_location
+
+    synthetic = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"nome": "Zona Teste", "uf": "DF", "tipo": "RA", "codigo": "RA-T"},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [
+                        [
+                            [-48.0, -15.8],
+                            [-47.9, -15.8],
+                            [-47.9, -15.7],
+                            [-48.0, -15.7],
+                            [-48.0, -15.8],
+                        ]
+                    ],
+                },
+            }
+        ],
+    }
+    res = classify_ride_df_location(-15.75, -47.95, geojson_data=synthetic)
+    assert res["nome"] == "Zona Teste"
+
+
+def test_classify_ride_df_location_invalid_and_outside() -> None:
+    """Valida ValueError para coordenadas inválidas e retorno Fora da RIDE-DF."""
+    from apps.analytics.services import classify_ride_df_location
+
+    for bad_lat, bad_lon in [(None, -47.8), (-15.7, None), (float("nan"), -47.8), (95.0, -47.8)]:
+        with pytest.raises(ValueError):
+            classify_ride_df_location(bad_lat, bad_lon)
+
+    outside = classify_ride_df_location(-23.5505, -46.6333)
+    assert outside["nome"] == "Fora da RIDE-DF"
+    assert outside["codigo"] == "EXTERNO"

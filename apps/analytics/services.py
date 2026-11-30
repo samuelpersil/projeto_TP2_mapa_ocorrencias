@@ -3,10 +3,27 @@
 Responsável pelo Módulo 5: Samuel Pereira da Silveira (Product Owner).
 """
 
+import json
+import math
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 from django.conf import settings
+
+_RIDE_DF_GEOJSON_PATH = Path(__file__).resolve().parent / "data" / "ride_df_localidades.geojson"
+
+
+def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Calcula a distância geodésica em quilômetros entre dois pontos WGS84."""
+    r_km = 6371.0
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lambda = math.radians(lon2 - lon1)
+    a = math.sin(d_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
+    return 2 * r_km * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
 
 # Nome do campo no QuerySet (ORM) para cada coluna lógica do DataFrame.
 # A categoria é uma ForeignKey, então o ORM devolve "category__name".
@@ -203,3 +220,161 @@ def generate_heatmap_coordinates(queryset: Any) -> list[list[float]]:
         ]
         for lat, lng, status in zip(quadro["latitude"], quadro["longitude"], quadro["status"], strict=True)
     ]
+
+
+# Daqui para baixo é apenas implementação da lógica da RIDE e classificação de regiões
+
+
+@lru_cache(maxsize=4)
+def load_ride_df_geojson(geojson_path: Path | None = None) -> dict[str, Any]:
+    """Carrega e valida o GeoJSON de localidades da RIDE-DF em cache.
+
+    Args:
+        geojson_path (Path | None): Caminho opcional para o arquivo GeoJSON.
+            Precondition: Se informado, o arquivo deve existir.
+
+    Returns:
+        dict[str, Any]: Estrutura GeoJSON ``FeatureCollection`` validada.
+            Postcondition: ``data["type"] == "FeatureCollection"`` e
+            ``len(data["features"]) == 68`` quando usando o arquivo padrão.
+
+    Raises:
+        AssertionError: Se o arquivo não for uma ``FeatureCollection`` válida.
+    """
+    path = geojson_path or _RIDE_DF_GEOJSON_PATH
+    with path.open(encoding="utf-8") as fh:
+        data = json.load(fh)
+    assert data.get("type") == "FeatureCollection", "GeoJSON deve ser FeatureCollection."
+    assert isinstance(data.get("features"), list), "GeoJSON deve conter lista de features."
+    if geojson_path is None:
+        assert len(data["features"]) == 68, "GeoJSON padrão da RIDE-DF deve conter 68 localidades."
+    return data
+
+
+def _point_in_ring(lon: float, lat: float, ring: list[list[float]]) -> bool:
+    """Verifica se ``(lon, lat)`` está dentro de um anel poligonal via ray-casting."""
+    inside = False
+    n = len(ring)
+    if n < 3:
+        return False
+    j = n - 1
+    for i in range(n):
+        xi, yi = ring[i][0], ring[i][1]
+        xj, yj = ring[j][0], ring[j][1]
+        if ((yi > lat) != (yj > lat)) and (lon < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _point_in_geometry(lon: float, lat: float, geometry: dict[str, Any]) -> bool:
+    """Verifica contenção espacial para geometrias ``Polygon`` e ``MultiPolygon``."""
+    gtype = geometry.get("type")
+    coords = geometry.get("coordinates") or []
+    if gtype == "Polygon" and coords:
+        return _point_in_ring(lon, lat, coords[0])
+    if gtype == "MultiPolygon":
+        return any(_point_in_ring(lon, lat, poly[0]) for poly in coords if poly)
+    return False
+
+
+def _feature_centroid(geometry: dict[str, Any]) -> tuple[float, float]:
+    """Extrai ``(lat, lon)`` representativos de ``Point``, ``Polygon`` ou ``MultiPolygon``."""
+    gtype = geometry.get("type")
+    coords = geometry.get("coordinates") or []
+    if gtype == "Point":
+        return float(coords[1]), float(coords[0])
+    if gtype == "Polygon" and coords and coords[0]:
+        ring = coords[0]
+    elif gtype == "MultiPolygon" and coords and coords[0] and coords[0][0]:
+        ring = coords[0][0]
+    else:
+        return 0.0, 0.0
+    avg_lon = sum(pt[0] for pt in ring) / len(ring)
+    avg_lat = sum(pt[1] for pt in ring) / len(ring)
+    return float(avg_lat), float(avg_lon)
+
+
+def classify_ride_df_location(  # pylint: disable=too-many-locals
+    latitude: float | None,
+    longitude: float | None,
+    max_radius_km: float = 120.0,
+    geojson_data: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Classifica coordenadas WGS84 na localidade correspondente da RIDE-DF.
+
+    Prioriza contenção espacial (``Polygon``/``MultiPolygon``) e utiliza a
+    menor distância de Haversine até os centroides das 68 localidades da
+    RIDE-DF (35 RAs do DF e 33 municípios do Entorno em GO/MG).
+
+    Args:
+        latitude (float | None): Latitude WGS84 em graus decimais.
+            Precondition: ``-90.0 <= latitude <= 90.0`` e não ``NaN``.
+        longitude (float | None): Longitude WGS84 em graus decimais.
+            Precondition: ``-180.0 <= longitude <= 180.0`` e não ``NaN``.
+        max_radius_km (float): Raio máximo em km para considerar dentro da RIDE-DF.
+        geojson_data (dict[str, Any] | None): GeoJSON opcional para testes.
+
+    Returns:
+        dict[str, Any]: Dicionário com ``nome``, ``uf``, ``tipo``, ``codigo``
+            e ``distancia_km``. Retorna ``"Fora da RIDE-DF"`` se a distância
+            mínima exceder ``max_radius_km``.
+            Postcondition: ``"nome" in result and "distancia_km" in result``.
+
+    Raises:
+        ValueError: Se latitude/longitude forem ``None``, ``NaN`` ou fora de WGS84.
+    """
+    if latitude is None or longitude is None:
+        raise ValueError("Latitude e longitude não podem ser nulas.")
+    lat = float(latitude)
+    lon = float(longitude)
+    if math.isnan(lat) or math.isnan(lon):
+        raise ValueError("Latitude e longitude não podem ser NaN.")
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        raise ValueError("Coordenadas fora dos limites válidos WGS84.")
+
+    data = geojson_data if geojson_data is not None else load_ride_df_geojson()
+    features = data.get("features", [])
+
+    for feature in features:
+        geom = feature.get("geometry", {})
+        if geom.get("type") in ("Polygon", "MultiPolygon") and _point_in_geometry(lon, lat, geom):
+            props = feature.get("properties", {})
+            c_lat, c_lon = _feature_centroid(geom)
+            dist = _haversine_km(lat, lon, c_lat, c_lon)
+            return {
+                "nome": props["nome"],
+                "uf": props["uf"],
+                "tipo": props["tipo"],
+                "codigo": props["codigo"],
+                "distancia_km": round(dist, 2),
+            }
+
+    best_props: dict[str, Any] | None = None
+    min_dist = float("inf")
+    for feature in features:
+        geom = feature.get("geometry", {})
+        c_lat, c_lon = _feature_centroid(geom)
+        dist = _haversine_km(lat, lon, c_lat, c_lon)
+        if dist < min_dist:
+            min_dist = dist
+            best_props = feature.get("properties", {})
+
+    if best_props is None or min_dist > max_radius_km:
+        return {
+            "nome": "Fora da RIDE-DF",
+            "uf": "N/A",
+            "tipo": "Externo",
+            "codigo": "EXTERNO",
+            "distancia_km": round(min_dist, 2) if min_dist != float("inf") else 0.0,
+        }
+
+    result = {
+        "nome": best_props["nome"],
+        "uf": best_props["uf"],
+        "tipo": best_props["tipo"],
+        "codigo": best_props["codigo"],
+        "distancia_km": round(min_dist, 2),
+    }
+    assert "nome" in result and "distancia_km" in result
+    return result

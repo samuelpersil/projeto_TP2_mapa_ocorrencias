@@ -149,3 +149,33 @@ def test_log_search_query() -> None:
     assert log.user == user
     assert log.query_text == "teste de consulta"
     assert log.category_name == "Categoria de Teste"
+
+
+@pytest.mark.django_db
+def test_incident_save_status_transition_notifies_subscribers() -> None:
+    """Valida que transição de status para RESOLVIDA via save() notifica inscritos."""
+    from django.contrib.auth import get_user_model
+
+    from apps.incidents.models import Category, Incident
+    from apps.notifications.models import IncidentSubscription, Notification
+
+    user_model = get_user_model()
+    autor = user_model.objects.create_user(username="autor_notif", password="123")
+    seguidor = user_model.objects.create_user(username="seguidor_notif", password="123")
+    cat = Category.objects.create(name="Iluminação")
+    incident = Incident.objects.create(
+        title="Poste apagado",
+        category=cat,
+        reporter=autor,
+        latitude=-15.7636,
+        longitude=-47.8703,
+    )
+    IncidentSubscription.objects.create(user=seguidor, incident=incident)
+
+    incident.status = Incident.Status.RESOLVIDA
+    incident.save()
+
+    assert Notification.objects.filter(user=seguidor).count() == 1
+    notif = Notification.objects.get(user=seguidor)
+    assert "Poste apagado" in notif.message
+    assert "Resolvida" in notif.message

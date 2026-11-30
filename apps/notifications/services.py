@@ -68,7 +68,17 @@ def notify_incident_status_change(incident: Any, new_status: str) -> int:
 
     subscriptions = IncidentSubscription.objects.filter(incident=incident).select_related("user")
     mensagem = f"A ocorrência '{incident.title}' mudou para o status: {new_status}."
-    notificacoes = [Notification(user=sub.user, message=mensagem) for sub in subscriptions]
+    existing_user_ids = set(
+        Notification.objects.filter(
+            user_id__in=[sub.user_id for sub in subscriptions],
+            message=mensagem,
+        ).values_list("user_id", flat=True)
+    )
+    notificacoes = [
+        Notification(user=sub.user, message=mensagem)
+        for sub in subscriptions
+        if sub.user_id not in existing_user_ids
+    ]
     Notification.objects.bulk_create(notificacoes)
     created = len(notificacoes)
     assert created >= 0, "Número de notificações criadas deve ser não-negativo."
