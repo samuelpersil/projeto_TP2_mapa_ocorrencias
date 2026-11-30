@@ -46,6 +46,34 @@ Outros comandos úteis:
 - `make docs-serve` — inicia a documentação local com MkDocs.
 - `make clean` — remove caches e artefatos temporários.
 
+## Guia de Uso do Sistema (Passo a Passo)
+
+1. **Preparação Inicial e Criação de Conta (Admin / Superusuário):**
+   - Aplique as migrações e crie o primeiro superusuário com `python manage.py migrate` e `python manage.py createsuperuser` (ou `make migrate` e `make superuser`).
+   - Inicie o servidor (`python manage.py runserver` ou `make run`) e acesse `/admin/` para cadastrar ao menos uma **Categoria** ativa (`Category`) e revisar a **Configuração do Sistema** (`SystemConfiguration` — limites geográficos de GPS e limiares de validação comunitária), permitindo que cidadãos registrem ocorrências válidas.
+
+2. **Autenticação no Sistema:**
+   - Acesse `/accounts/login/` (ou clique em **Entrar** na barra de navegação) e informe usuário e senha.
+   - Para encerrar a sessão, clique em **Sair** na barra de navegação (envio via `POST`).
+
+3. **Visualização do Mapa Comunitário (Historieta 2):**
+   - Na página inicial (`/` ou link **Mapa**), navegue pelo mapa interativo, filtre ocorrências por categoria, status ou raio de zoom, e clique nos marcadores para inspecionar título, descrição, foto e histórico.
+
+4. **Registro de Nova Ocorrência (Historieta 1):**
+   - Autenticado, acesse `/novo/` (link **Registrar Ocorrência**).
+   - Preencha o título, selecione uma categoria ativa, adicione descrição e foto (opcionais), capture as coordenadas pelo botão de GPS ou clicando diretamente no mapa e envie o formulário.
+
+5. **Validação Comunitária (Historieta 3):**
+   - Nos detalhes/popup de uma ocorrência no mapa, usuários autenticados podem clicar em **"Ainda está lá"** (`/confirmar/`) ou **"Já foi resolvido"** (`/resolver/`).
+   - O status da ocorrência é atualizado automaticamente quando os limiares configurados em `SystemConfiguration` são atingidos.
+
+6. **Acompanhamento e Notificações (Historieta 4):**
+   - Inscreva-se para acompanhar uma ocorrência específica (`/notifications/seguir/ocorrencia/<id>/`) ou cadastre uma área geográfica monitorada (`AreaSubscription` em `/notifications/seguir/area/`).
+   - Consulte os alertas recebidos em `/notifications/` (link **Notificações**).
+
+7. **Painel Estatístico e Mapa de Calor (Historietas 5 e 6):**
+   - Administradores podem acessar `/analytics/` (link **Estatísticas**) para visualizar distribuições por categoria e região, evolução temporal, usuários ativos diários, buscas mais frequentes e o mapa de calor interativo (`/analytics/api/heatmap/`).
+
 ## 4. Fluxo de TDD (Red-Green-Refactor) e Meta de Cobertura (>= 80%)
 
 Todo desenvolvimento de domínio deve seguir estritamente o ciclo **Red → Green → Refactor**:
